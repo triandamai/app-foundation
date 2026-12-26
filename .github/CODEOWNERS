@@ -1,0 +1,3 @@
+# A branch that starts in web/ or apps/ leaves the backend alone and records what the API needs in
+# a BACKEND_TODO.md instead. See plugins/foundation/rules/client-backend-boundary.md.
+/backend/ @triandamai
