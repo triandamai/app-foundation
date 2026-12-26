@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file notes.proto.
  */
 export const file_notes: GenFile = /*@__PURE__*/
-  fileDesc("Cgtub3Rlcy5wcm90bxITZm91bmRhdGlvbi5ub3Rlcy52MSJ1CgROb3RlEgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEhEKBGJvZHkYAyABKAlIAIgBARIOCgZwaW5uZWQYBCABKAgSDwoHdmVyc2lvbhgFIAEoAxIVCg11cGRhdGVkX2F0X21zGAYgASgDQgcKBV9ib2R5IlMKCkNyZWF0ZU5vdGUSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEQoEYm9keRgDIAEoCUgAiAEBEg4KBnBpbm5lZBgEIAEoCEIHCgVfYm9keSKIAQoKVXBkYXRlTm90ZRIKCgJpZBgBIAEoCRIUCgxiYXNlX3ZlcnNpb24YAiABKAMSEgoFdGl0bGUYAyABKAlIAIgBARIRCgRib2R5GAQgASgJSAGIAQESEwoGcGlubmVkGAUgASgISAKIAQFCCAoGX3RpdGxlQgcKBV9ib2R5QgkKB19waW5uZWQiGAoKRGVsZXRlTm90ZRIKCgJpZBgBIAEoCSIVCgdEZWxldGVkEgoKAmlkGAEgASgJIisKCUxpc3ROb3RlcxITCgZzZWFyY2gYASABKAlIAIgBAUIJCgdfc2VhcmNoIjQKCE5vdGVMaXN0EigKBWl0ZW1zGAEgAygLMhkuZm91bmRhdGlvbi5ub3Rlcy52MS5Ob3RlMqMCCgVOb3RlcxJECgZDcmVhdGUSHy5mb3VuZGF0aW9uLm5vdGVzLnYxLkNyZWF0ZU5vdGUaGS5mb3VuZGF0aW9uLm5vdGVzLnYxLk5vdGUSRAoGVXBkYXRlEh8uZm91bmRhdGlvbi5ub3Rlcy52MS5VcGRhdGVOb3RlGhkuZm91bmRhdGlvbi5ub3Rlcy52MS5Ob3RlEkcKBkRlbGV0ZRIfLmZvdW5kYXRpb24ubm90ZXMudjEuRGVsZXRlTm90ZRocLmZvdW5kYXRpb24ubm90ZXMudjEuRGVsZXRlZBJFCgRMaXN0Eh4uZm91bmRhdGlvbi5ub3Rlcy52MS5MaXN0Tm90ZXMaHS5mb3VuZGF0aW9uLm5vdGVzLnYxLk5vdGVMaXN0QhwKGmFwcC5mb3VuZGF0aW9uLnByb3RvLm5vdGVzYgZwcm90bzM");
+  fileDesc("Cgtub3Rlcy5wcm90bxITZm91bmRhdGlvbi5ub3Rlcy52MSKLAQoETm90ZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIRCgRib2R5GAMgASgJSACIAQESDgoGcGlubmVkGAQgASgIEg8KB3ZlcnNpb24YBSABKAMSFQoNdXBkYXRlZF9hdF9tcxgGIAEoAxIUCgx3b3Jrc3BhY2VfaWQYByABKAlCBwoFX2JvZHkiaQoKQ3JlYXRlTm90ZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIRCgRib2R5GAMgASgJSACIAQESDgoGcGlubmVkGAQgASgIEhQKDHdvcmtzcGFjZV9pZBgFIAEoCUIHCgVfYm9keSKIAQoKVXBkYXRlTm90ZRIKCgJpZBgBIAEoCRIUCgxiYXNlX3ZlcnNpb24YAiABKAMSEgoFdGl0bGUYAyABKAlIAIgBARIRCgRib2R5GAQgASgJSAGIAQESEwoGcGlubmVkGAUgASgISAKIAQFCCAoGX3RpdGxlQgcKBV9ib2R5QgkKB19waW5uZWQiGAoKRGVsZXRlTm90ZRIKCgJpZBgBIAEoCSImCgdEZWxldGVkEgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAMiGQoLUmVzdG9yZU5vdGUSCgoCaWQYASABKAkiLQoIR2V0Tm90ZXMSFAoMd29ya3NwYWNlX2lkGAEgASgJEgsKA2lkcxgCIAMoCSJlCglMaXN0Tm90ZXMSEwoGc2VhcmNoGAEgASgJSACIAQESFAoMd29ya3NwYWNlX2lkGAIgASgJEhUKCGFmdGVyX2lkGAMgASgJSAGIAQFCCQoHX3NlYXJjaEILCglfYWZ0ZXJfaWQiQgoITm90ZUxpc3QSKAoFaXRlbXMYASADKAsyGS5mb3VuZGF0aW9uLm5vdGVzLnYxLk5vdGUSDAoEbW9yZRgCIAEoCDKwAwoFTm90ZXMSRAoGQ3JlYXRlEh8uZm91bmRhdGlvbi5ub3Rlcy52MS5DcmVhdGVOb3RlGhkuZm91bmRhdGlvbi5ub3Rlcy52MS5Ob3RlEkQKBlVwZGF0ZRIfLmZvdW5kYXRpb24ubm90ZXMudjEuVXBkYXRlTm90ZRoZLmZvdW5kYXRpb24ubm90ZXMudjEuTm90ZRJHCgZEZWxldGUSHy5mb3VuZGF0aW9uLm5vdGVzLnYxLkRlbGV0ZU5vdGUaHC5mb3VuZGF0aW9uLm5vdGVzLnYxLkRlbGV0ZWQSRgoHUmVzdG9yZRIgLmZvdW5kYXRpb24ubm90ZXMudjEuUmVzdG9yZU5vdGUaGS5mb3VuZGF0aW9uLm5vdGVzLnYxLk5vdGUSQwoDR2V0Eh0uZm91bmRhdGlvbi5ub3Rlcy52MS5HZXROb3RlcxodLmZvdW5kYXRpb24ubm90ZXMudjEuTm90ZUxpc3QSRQoETGlzdBIeLmZvdW5kYXRpb24ubm90ZXMudjEuTGlzdE5vdGVzGh0uZm91bmRhdGlvbi5ub3Rlcy52MS5Ob3RlTGlzdEIcChphcHAuZm91bmRhdGlvbi5wcm90by5ub3Rlc2IGcHJvdG8z");
 
 /**
  * @generated from message foundation.notes.v1.Note
@@ -47,6 +47,11 @@ export type Note = Message<"foundation.notes.v1.Note"> & {
    * @generated from field: int64 updated_at_ms = 6;
    */
   updatedAtMs: bigint;
+
+  /**
+   * @generated from field: string workspace_id = 7;
+   */
+  workspaceId: string;
 };
 
 /**
@@ -61,6 +66,8 @@ export const NoteSchema: GenMessage<Note> = /*@__PURE__*/
  */
 export type CreateNote = Message<"foundation.notes.v1.CreateNote"> & {
   /**
+   * Made on the device, so a note written offline can be changed before it is sent.
+   *
    * @generated from field: string id = 1;
    */
   id: string;
@@ -79,6 +86,11 @@ export type CreateNote = Message<"foundation.notes.v1.CreateNote"> & {
    * @generated from field: bool pinned = 4;
    */
   pinned: boolean;
+
+  /**
+   * @generated from field: string workspace_id = 5;
+   */
+  workspaceId: string;
 };
 
 /**
@@ -89,6 +101,8 @@ export const CreateNoteSchema: GenMessage<CreateNote> = /*@__PURE__*/
   messageDesc(file_notes, 1);
 
 /**
+ * Only what is given changes.
+ *
  * @generated from message foundation.notes.v1.UpdateNote
  */
 export type UpdateNote = Message<"foundation.notes.v1.UpdateNote"> & {
@@ -150,6 +164,11 @@ export type Deleted = Message<"foundation.notes.v1.Deleted"> & {
    * @generated from field: string id = 1;
    */
   id: string;
+
+  /**
+   * @generated from field: int64 version = 2;
+   */
+  version: bigint;
 };
 
 /**
@@ -160,6 +179,49 @@ export const DeletedSchema: GenMessage<Deleted> = /*@__PURE__*/
   messageDesc(file_notes, 4);
 
 /**
+ * Works for 30 days after the note was deleted.
+ *
+ * @generated from message foundation.notes.v1.RestoreNote
+ */
+export type RestoreNote = Message<"foundation.notes.v1.RestoreNote"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message foundation.notes.v1.RestoreNote.
+ * Use `create(RestoreNoteSchema)` to create a new message.
+ */
+export const RestoreNoteSchema: GenMessage<RestoreNote> = /*@__PURE__*/
+  messageDesc(file_notes, 5);
+
+/**
+ * Notes that were deleted, or aren't in this workspace, are left out of the answer.
+ *
+ * @generated from message foundation.notes.v1.GetNotes
+ */
+export type GetNotes = Message<"foundation.notes.v1.GetNotes"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: repeated string ids = 2;
+   */
+  ids: string[];
+};
+
+/**
+ * Describes the message foundation.notes.v1.GetNotes.
+ * Use `create(GetNotesSchema)` to create a new message.
+ */
+export const GetNotesSchema: GenMessage<GetNotes> = /*@__PURE__*/
+  messageDesc(file_notes, 6);
+
+/**
  * @generated from message foundation.notes.v1.ListNotes
  */
 export type ListNotes = Message<"foundation.notes.v1.ListNotes"> & {
@@ -167,6 +229,18 @@ export type ListNotes = Message<"foundation.notes.v1.ListNotes"> & {
    * @generated from field: optional string search = 1;
    */
   search?: string | undefined;
+
+  /**
+   * @generated from field: string workspace_id = 2;
+   */
+  workspaceId: string;
+
+  /**
+   * The id of the last note received so far. Leave it out for the first page.
+   *
+   * @generated from field: optional string after_id = 3;
+   */
+  afterId?: string | undefined;
 };
 
 /**
@@ -174,7 +248,7 @@ export type ListNotes = Message<"foundation.notes.v1.ListNotes"> & {
  * Use `create(ListNotesSchema)` to create a new message.
  */
 export const ListNotesSchema: GenMessage<ListNotes> = /*@__PURE__*/
-  messageDesc(file_notes, 5);
+  messageDesc(file_notes, 7);
 
 /**
  * @generated from message foundation.notes.v1.NoteList
@@ -184,6 +258,13 @@ export type NoteList = Message<"foundation.notes.v1.NoteList"> & {
    * @generated from field: repeated foundation.notes.v1.Note items = 1;
    */
   items: Note[];
+
+  /**
+   * There is another page.
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
 };
 
 /**
@@ -191,7 +272,7 @@ export type NoteList = Message<"foundation.notes.v1.NoteList"> & {
  * Use `create(NoteListSchema)` to create a new message.
  */
 export const NoteListSchema: GenMessage<NoteList> = /*@__PURE__*/
-  messageDesc(file_notes, 6);
+  messageDesc(file_notes, 8);
 
 /**
  * @generated from service foundation.notes.v1.Notes
@@ -220,6 +301,22 @@ export const Notes: GenService<{
     methodKind: "unary";
     input: typeof DeleteNoteSchema;
     output: typeof DeletedSchema;
+  },
+  /**
+   * @generated from rpc foundation.notes.v1.Notes.Restore
+   */
+  restore: {
+    methodKind: "unary";
+    input: typeof RestoreNoteSchema;
+    output: typeof NoteSchema;
+  },
+  /**
+   * @generated from rpc foundation.notes.v1.Notes.Get
+   */
+  get: {
+    methodKind: "unary";
+    input: typeof GetNotesSchema;
+    output: typeof NoteListSchema;
   },
   /**
    * @generated from rpc foundation.notes.v1.Notes.List

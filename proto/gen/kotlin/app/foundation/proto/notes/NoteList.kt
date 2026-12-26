@@ -28,11 +28,22 @@ import kotlin.Long
 import kotlin.Nothing
 import kotlin.String
 import kotlin.Suppress
+import kotlin.Unit
 import kotlin.collections.List
 import okio.ByteString
 
 public class NoteList(
   items: List<Note> = emptyList(),
+  /**
+   * There is another page.
+   */
+  @field:WireField(
+    tag = 2,
+    adapter = "com.squareup.wire.ProtoAdapter#BOOL",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 1,
+  )
+  public val more: Boolean = false,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<NoteList, Nothing>(ADAPTER, unknownFields) {
   @field:WireField(
@@ -54,6 +65,7 @@ public class NoteList(
     if (other !is NoteList) return false
     if (unknownFields != other.unknownFields) return false
     if (items != other.items) return false
+    if (more != other.more) return false
     return true
   }
 
@@ -62,6 +74,7 @@ public class NoteList(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + items.hashCode()
+      result = result * 37 + more.hashCode()
       super.hashCode = result
     }
     return result
@@ -70,10 +83,15 @@ public class NoteList(
   override fun toString(): String {
     val result = mutableListOf<String>()
     if (items.isNotEmpty()) result += """items=$items"""
+    result += """more=$more"""
     return result.joinToString(prefix = "NoteList{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(items: List<Note> = this.items, unknownFields: ByteString = this.unknownFields): NoteList = NoteList(items, unknownFields)
+  public fun copy(
+    items: List<Note> = this.items,
+    more: Boolean = this.more,
+    unknownFields: ByteString = this.unknownFields,
+  ): NoteList = NoteList(items, more, unknownFields)
 
   public companion object {
     @JvmField
@@ -88,29 +106,49 @@ public class NoteList(
       override fun encodedSize(`value`: NoteList): Int {
         var size = value.unknownFields.size
         size += Note.ADAPTER.asRepeated().encodedSizeWithTag(1, value.items)
+        if (value.more != false) {
+          size += ProtoAdapter.BOOL.encodedSizeWithTag(2, value.more)
+        }
         return size
       }
 
       override fun encode(writer: ProtoWriter, `value`: NoteList) {
         Note.ADAPTER.asRepeated().encodeWithTag(writer, 1, value.items)
+        if (value.more != false) {
+          ProtoAdapter.BOOL.encodeWithTag(writer, 2, value.more)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: NoteList) {
         writer.writeBytes(value.unknownFields)
+        if (value.more != false) {
+          ProtoAdapter.BOOL.encodeWithTag(writer, 2, value.more)
+        }
         Note.ADAPTER.asRepeated().encodeWithTag(writer, 1, value.items)
       }
 
       override fun decode(reader: ProtoReader): NoteList {
         val items = mutableListOf<Note>()
+        var more: Boolean = false
         val unknownFields = reader.forEachTag { tag ->
+          if (reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
+            when (tag) {
+              2 -> {
+                reader.readUnknownField(tag)
+                return@forEachTag Unit
+              }
+            }
+          }
           when (tag) {
             1 -> items.add(Note.ADAPTER.decode(reader))
+            2 -> more = ProtoAdapter.BOOL.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return NoteList(
           items = items,
+          more = more,
           unknownFields = unknownFields
         )
       }

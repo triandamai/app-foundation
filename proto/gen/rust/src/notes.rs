@@ -14,9 +14,12 @@ pub struct Note {
     pub version: i64,
     #[prost(int64, tag = "6")]
     pub updated_at_ms: i64,
+    #[prost(string, tag = "7")]
+    pub workspace_id: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateNote {
+    /// Made on the device, so a note written offline can be changed before it is sent.
     #[prost(string, tag = "1")]
     pub id: ::prost::alloc::string::String,
     #[prost(string, tag = "2")]
@@ -25,7 +28,10 @@ pub struct CreateNote {
     pub body: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(bool, tag = "4")]
     pub pinned: bool,
+    #[prost(string, tag = "5")]
+    pub workspace_id: ::prost::alloc::string::String,
 }
+/// Only what is given changes.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UpdateNote {
     #[prost(string, tag = "1")]
@@ -48,23 +54,54 @@ pub struct DeleteNote {
 pub struct Deleted {
     #[prost(string, tag = "1")]
     pub id: ::prost::alloc::string::String,
+    #[prost(int64, tag = "2")]
+    pub version: i64,
+}
+/// Works for 30 days after the note was deleted.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RestoreNote {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+}
+/// Notes that were deleted, or aren't in this workspace, are left out of the answer.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetNotes {
+    #[prost(string, tag = "1")]
+    pub workspace_id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "2")]
+    pub ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListNotes {
     #[prost(string, optional, tag = "1")]
     pub search: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, tag = "2")]
+    pub workspace_id: ::prost::alloc::string::String,
+    /// The id of the last note received so far. Leave it out for the first page.
+    #[prost(string, optional, tag = "3")]
+    pub after_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct NoteList {
     #[prost(message, repeated, tag = "1")]
     pub items: ::prost::alloc::vec::Vec<Note>,
+    /// There is another page.
+    #[prost(bool, tag = "2")]
+    pub more: bool,
 }
 /// Implement this to handle the Notes service. The functions can be written as `async fn`.
 pub trait NotesHandler: Sync {
     type Context: Sync;
     type Error: From<::prost::DecodeError> + Send;
     /// The method names clients send.
-    const METHODS: &'static [&'static str] = &["Create", "Update", "Delete", "List"];
+    const METHODS: &'static [&'static str] = &[
+        "Create",
+        "Update",
+        "Delete",
+        "Restore",
+        "Get",
+        "List",
+    ];
     fn create(
         &self,
         ctx: &Self::Context,
@@ -80,6 +117,16 @@ pub trait NotesHandler: Sync {
         ctx: &Self::Context,
         request: DeleteNote,
     ) -> impl Future<Output = Result<Deleted, Self::Error>> + Send;
+    fn restore(
+        &self,
+        ctx: &Self::Context,
+        request: RestoreNote,
+    ) -> impl Future<Output = Result<Note, Self::Error>> + Send;
+    fn get(
+        &self,
+        ctx: &Self::Context,
+        request: GetNotes,
+    ) -> impl Future<Output = Result<NoteList, Self::Error>> + Send;
     fn list(
         &self,
         ctx: &Self::Context,
@@ -109,6 +156,18 @@ pub trait NotesHandler: Sync {
                 "Delete" => {
                     let answer = self
                         .delete(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "Restore" => {
+                    let answer = self
+                        .restore(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "Get" => {
+                    let answer = self
+                        .get(ctx, ::prost::Message::decode(payload)?)
                         .await?;
                     ::prost::Message::encode_to_vec(&answer)
                 }

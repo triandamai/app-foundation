@@ -31,6 +31,9 @@ import kotlin.Unit
 import okio.ByteString
 
 public class CreateNote(
+  /**
+   * Made on the device, so a note written offline can be changed before it is sent.
+   */
   @field:WireField(
     tag = 1,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -58,6 +61,14 @@ public class CreateNote(
     schemaIndex = 3,
   )
   public val pinned: Boolean = false,
+  @field:WireField(
+    tag = 5,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    label = WireField.Label.OMIT_IDENTITY,
+    jsonName = "workspaceId",
+    schemaIndex = 4,
+  )
+  public val workspace_id: String = "",
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<CreateNote, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -74,6 +85,7 @@ public class CreateNote(
     if (title != other.title) return false
     if (body != other.body) return false
     if (pinned != other.pinned) return false
+    if (workspace_id != other.workspace_id) return false
     return true
   }
 
@@ -85,6 +97,7 @@ public class CreateNote(
       result = result * 37 + title.hashCode()
       result = result * 37 + (body?.hashCode() ?: 0)
       result = result * 37 + pinned.hashCode()
+      result = result * 37 + workspace_id.hashCode()
       super.hashCode = result
     }
     return result
@@ -96,6 +109,7 @@ public class CreateNote(
     result += """title=${sanitize(title)}"""
     if (body != null) result += """body=${sanitize(body)}"""
     result += """pinned=$pinned"""
+    result += """workspace_id=${sanitize(workspace_id)}"""
     return result.joinToString(prefix = "CreateNote{", separator = ", ", postfix = "}")
   }
 
@@ -104,8 +118,9 @@ public class CreateNote(
     title: String = this.title,
     body: String? = this.body,
     pinned: Boolean = this.pinned,
+    workspace_id: String = this.workspace_id,
     unknownFields: ByteString = this.unknownFields,
-  ): CreateNote = CreateNote(id, title, body, pinned, unknownFields)
+  ): CreateNote = CreateNote(id, title, body, pinned, workspace_id, unknownFields)
 
   public companion object {
     @JvmField
@@ -129,6 +144,9 @@ public class CreateNote(
         if (value.pinned != false) {
           size += ProtoAdapter.BOOL.encodedSizeWithTag(4, value.pinned)
         }
+        if (value.workspace_id != "") {
+          size += ProtoAdapter.STRING.encodedSizeWithTag(5, value.workspace_id)
+        }
         return size
       }
 
@@ -143,11 +161,17 @@ public class CreateNote(
         if (value.pinned != false) {
           ProtoAdapter.BOOL.encodeWithTag(writer, 4, value.pinned)
         }
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 5, value.workspace_id)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: CreateNote) {
         writer.writeBytes(value.unknownFields)
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 5, value.workspace_id)
+        }
         if (value.pinned != false) {
           ProtoAdapter.BOOL.encodeWithTag(writer, 4, value.pinned)
         }
@@ -165,6 +189,7 @@ public class CreateNote(
         var title: String = ""
         var body: String? = null
         var pinned: Boolean = false
+        var workspace_id: String = ""
         val unknownFields = reader.forEachTag { tag ->
           if (reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
             when (tag) {
@@ -179,6 +204,7 @@ public class CreateNote(
             2 -> title = ProtoAdapter.STRING.decode(reader)
             3 -> body = ProtoAdapter.STRING.decode(reader)
             4 -> pinned = ProtoAdapter.BOOL.decode(reader)
+            5 -> workspace_id = ProtoAdapter.STRING.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -187,6 +213,7 @@ public class CreateNote(
           title = title,
           body = body,
           pinned = pinned,
+          workspace_id = workspace_id,
           unknownFields = unknownFields
         )
       }

@@ -69,7 +69,12 @@ function must(tool, args, options) {
 function withFolder(work) {
   const folder = mkdtempSync(join(tmpdir(), 'proto-'));
   const clean = () => rmSync(folder, { recursive: true, force: true });
-  return Promise.resolve().then(() => work(folder)).finally(clean);
+  // People know their own files, not the copies in the temporary folder.
+  const explain = (error) => {
+    if (error instanceof Stop) error.message = error.message.replace(/\S*\/proto-\w+\/schemas\//g, 'proto/');
+    throw error;
+  };
+  return Promise.resolve().then(() => work(folder)).catch(explain).finally(clean);
 }
 
 // Tools. Each is only needed by the languages that use it.
@@ -193,6 +198,16 @@ function checkImports(name, languages, choices) {
   }
 }
 
+/** Generated code would have two things of the same name, and the error for that is hard to read. */
+function checkNames(name) {
+  const source = readFileSync(file(name), 'utf8');
+  const messages = new Set([...source.matchAll(/^\s*message (\w+)/gm)].map(([, message]) => message));
+  for (const [, method] of source.matchAll(/^\s*rpc (\w+)/gm)) {
+    if (!messages.has(method)) continue;
+    throw new Stop(`${name}.proto: a method and a message have the same name, ${method}. Call the message ${method}Request.`);
+  }
+}
+
 /** Writes the code for these features under `out`, laid out like proto/gen. */
 async function generate(choices, folder, out) {
   const schemas = join(folder, 'schemas');
@@ -207,6 +222,7 @@ async function generate(choices, folder, out) {
   mkdirSync(join(out, 'rust/src'), { recursive: true });
   for (const [name, languages] of Object.entries(choices)) {
     checkImports(name, languages, choices);
+    checkNames(name);
     const raw = join(folder, 'raw', name);
     codegen([schemas, name, raw, ...(languages.includes('kotlin') ? ['--kotlin'] : [])]);
     cpSync(join(raw, 'rust', `${name}.rs`), join(out, 'rust/src', `${name}.rs`));

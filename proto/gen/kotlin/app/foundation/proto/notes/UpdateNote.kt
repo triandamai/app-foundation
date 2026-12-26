@@ -30,6 +30,9 @@ import kotlin.Suppress
 import kotlin.Unit
 import okio.ByteString
 
+/**
+ * Only what is given changes.
+ */
 public class UpdateNote(
   @field:WireField(
     tag = 1,

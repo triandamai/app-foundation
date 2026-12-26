@@ -36,6 +36,24 @@ public class ListNotes(
     schemaIndex = 0,
   )
   public val search: String? = null,
+  @field:WireField(
+    tag = 2,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    label = WireField.Label.OMIT_IDENTITY,
+    jsonName = "workspaceId",
+    schemaIndex = 1,
+  )
+  public val workspace_id: String = "",
+  /**
+   * The id of the last note received so far. Leave it out for the first page.
+   */
+  @field:WireField(
+    tag = 3,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    jsonName = "afterId",
+    schemaIndex = 2,
+  )
+  public val after_id: String? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<ListNotes, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -49,6 +67,8 @@ public class ListNotes(
     if (other !is ListNotes) return false
     if (unknownFields != other.unknownFields) return false
     if (search != other.search) return false
+    if (workspace_id != other.workspace_id) return false
+    if (after_id != other.after_id) return false
     return true
   }
 
@@ -57,6 +77,8 @@ public class ListNotes(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + (search?.hashCode() ?: 0)
+      result = result * 37 + workspace_id.hashCode()
+      result = result * 37 + (after_id?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -65,10 +87,17 @@ public class ListNotes(
   override fun toString(): String {
     val result = mutableListOf<String>()
     if (search != null) result += """search=${sanitize(search)}"""
+    result += """workspace_id=${sanitize(workspace_id)}"""
+    if (after_id != null) result += """after_id=${sanitize(after_id)}"""
     return result.joinToString(prefix = "ListNotes{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(search: String? = this.search, unknownFields: ByteString = this.unknownFields): ListNotes = ListNotes(search, unknownFields)
+  public fun copy(
+    search: String? = this.search,
+    workspace_id: String = this.workspace_id,
+    after_id: String? = this.after_id,
+    unknownFields: ByteString = this.unknownFields,
+  ): ListNotes = ListNotes(search, workspace_id, after_id, unknownFields)
 
   public companion object {
     @JvmField
@@ -83,29 +112,47 @@ public class ListNotes(
       override fun encodedSize(`value`: ListNotes): Int {
         var size = value.unknownFields.size
         size += ProtoAdapter.STRING.encodedSizeWithTag(1, value.search)
+        if (value.workspace_id != "") {
+          size += ProtoAdapter.STRING.encodedSizeWithTag(2, value.workspace_id)
+        }
+        size += ProtoAdapter.STRING.encodedSizeWithTag(3, value.after_id)
         return size
       }
 
       override fun encode(writer: ProtoWriter, `value`: ListNotes) {
         ProtoAdapter.STRING.encodeWithTag(writer, 1, value.search)
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 2, value.workspace_id)
+        }
+        ProtoAdapter.STRING.encodeWithTag(writer, 3, value.after_id)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: ListNotes) {
         writer.writeBytes(value.unknownFields)
+        ProtoAdapter.STRING.encodeWithTag(writer, 3, value.after_id)
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 2, value.workspace_id)
+        }
         ProtoAdapter.STRING.encodeWithTag(writer, 1, value.search)
       }
 
       override fun decode(reader: ProtoReader): ListNotes {
         var search: String? = null
+        var workspace_id: String = ""
+        var after_id: String? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> search = ProtoAdapter.STRING.decode(reader)
+            2 -> workspace_id = ProtoAdapter.STRING.decode(reader)
+            3 -> after_id = ProtoAdapter.STRING.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return ListNotes(
           search = search,
+          workspace_id = workspace_id,
+          after_id = after_id,
           unknownFields = unknownFields
         )
       }

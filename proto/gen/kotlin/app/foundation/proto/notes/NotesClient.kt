@@ -9,6 +9,7 @@ class NotesClient(private val calls: ProtoCalls) {
         title: String,
         body: String? = null,
         pinned: Boolean = false,
+        workspaceId: String,
     ): Note =
         this.calls.call(
             feature = "notes",
@@ -18,6 +19,7 @@ class NotesClient(private val calls: ProtoCalls) {
                 title = title,
                 body = body,
                 pinned = pinned,
+                workspace_id = workspaceId,
             ),
             encode = CreateNote.ADAPTER,
             decode = Note.ADAPTER,
@@ -57,14 +59,46 @@ class NotesClient(private val calls: ProtoCalls) {
             decode = Deleted.ADAPTER,
         )
 
+    suspend fun restore(
+        id: String,
+    ): Note =
+        this.calls.call(
+            feature = "notes",
+            method = "Restore",
+            request = RestoreNote(
+                id = id,
+            ),
+            encode = RestoreNote.ADAPTER,
+            decode = Note.ADAPTER,
+        )
+
+    suspend fun get(
+        workspaceId: String,
+        ids: List<String> = emptyList(),
+    ): NoteList =
+        this.calls.call(
+            feature = "notes",
+            method = "Get",
+            request = GetNotes(
+                workspace_id = workspaceId,
+                ids = ids,
+            ),
+            encode = GetNotes.ADAPTER,
+            decode = NoteList.ADAPTER,
+        )
+
     suspend fun list(
         search: String? = null,
+        workspaceId: String,
+        afterId: String? = null,
     ): NoteList =
         this.calls.call(
             feature = "notes",
             method = "List",
             request = ListNotes(
                 search = search,
+                workspace_id = workspaceId,
+                after_id = afterId,
             ),
             encode = ListNotes.ADAPTER,
             decode = NoteList.ADAPTER,
