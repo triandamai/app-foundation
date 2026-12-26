@@ -56,12 +56,12 @@
 
 ### Task 1: Proto script
 
-**Files:** Create `scripts/proto`, `scripts/proto.mjs`, `proto/{buf.yaml,package.json,foundation.proto,notes.proto}`, `proto/codegen/**`, `proto/gen/**`, `.gitattributes`, `.github/workflows/proto.yml`; Test `tests/proto.test.mjs`
+**Files:** Create `scripts/proto`, `scripts/proto.mjs`, `proto/{buf.yaml,package.json,common.proto,notes.proto}`, `proto/codegen/**`, `proto/gen/**`, `.gitattributes`, `.github/workflows/proto.yml`; Test `proto/tests/proto.test.mjs`, run with `npm run test:proto`
 
 **Interfaces:**
 - Produces `trait NotesHandler { type Context; type Error: From<prost::DecodeError>; async fn create(&self, ctx: &Context, request: CreateNote) -> Result<Note, Error>; …; async fn dispatch(&self, ctx, method: &str, payload: &[u8]) -> Result<Option<Vec<u8>>, Error> }`, where `None` means an unknown method. Futures are `Send`, so axum can run them.
 - Produces Kotlin `class NotesClient(calls: ProtoCalls)` with one suspend function per method, and TypeScript messages plus the service description.
-- `foundation.proto` holds `ErrorBody { string key; map<string, string> details; }`.
+- `common.proto` holds `ErrorBody { string key; map<string, string> details; }`.
 
 - [ ] **Step 1: Failing tests**, run against a temporary copy of `proto/`
 

@@ -19,7 +19,7 @@ const RULES = [
 const SKILLS = ['attention-to-detail', 'design-taste', 'final-visual-gate', 'product-design-rules', 'ship'];
 
 /** Folders that later steps create. Remove an entry when its folder arrives. */
-const PLANNED = ['web/', 'apps/', 'backend/', 'sdk/', 'proto/'];
+const PLANNED = ['web/', 'apps/', 'backend/', 'sdk/'];
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const list = (path) => readdirSync(join(ROOT, path)).filter((name) => name !== '.DS_Store').sort();
