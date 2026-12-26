@@ -15,6 +15,8 @@ git config core.hooksPath .githooks
 npm test
 ```
 
+The same tests run on every pull request.
+
 ## Work on something
 ```bash
 scripts/pr-base.sh
