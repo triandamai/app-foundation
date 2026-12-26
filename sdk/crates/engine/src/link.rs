@@ -15,7 +15,7 @@ use crate::engine::{Inner, lock};
 use crate::server::tls;
 use crate::{Result, SdkError, now_ms};
 
-const LONGEST_PAUSE: Duration = Duration::from_secs(60);
+const LONGEST_PAUSE: Duration = Duration::from_secs(15);
 const RENEW_EARLY_MS: i64 = 60_000;
 
 pub(crate) async fn run(inner: Arc<Inner>) {
@@ -53,7 +53,7 @@ async fn listen(inner: &Inner) -> Result<()> {
     let request = TokenRequest {}.encode_to_vec();
     let token = inner.server.call("realtime/Token", Uuid::now_v7(), request).await?;
     let token = BrokerToken::decode(token.as_slice())?;
-    let (client, mut events) = connect(&token)?;
+    let (client, mut events) = connect(&token, inner.server.host())?;
     let topics = token
         .topics
         .iter()
@@ -99,7 +99,16 @@ async fn listen(inner: &Inner) -> Result<()> {
     }
 }
 
-fn connect(token: &BrokerToken) -> Result<(AsyncClient, EventLoop)> {
+/// Where the broker is. A server on someone's own computer calls it `localhost`, which on an emulator
+/// or a phone is that device itself. The broker then is where the server is.
+fn broker_host<'a>(broker: &'a Url, server: Option<&'a str>) -> Option<&'a str> {
+    match broker.host_str() {
+        Some("localhost" | "127.0.0.1") if server.is_some() => server,
+        host => host,
+    }
+}
+
+fn connect(token: &BrokerToken, server: Option<&str>) -> Result<(AsyncClient, EventLoop)> {
     let wrong = || {
         tracing::error!("the server gave a broker address that can't be used");
         SdkError::new("internal")
@@ -111,7 +120,7 @@ fn connect(token: &BrokerToken) -> Result<(AsyncClient, EventLoop)> {
         _ => return Err(wrong()),
     };
     let port = url.port().unwrap_or(if secure { 8883 } else { 1883 });
-    let mut options = MqttOptions::new(&token.client_id, url.host_str().ok_or_else(wrong)?, port);
+    let mut options = MqttOptions::new(&token.client_id, broker_host(&url, server).ok_or_else(wrong)?, port);
     options
         .set_credentials("device", &token.token)
         .set_keep_alive(Duration::from_secs(30));
@@ -119,4 +128,25 @@ fn connect(token: &BrokerToken) -> Result<(AsyncClient, EventLoop)> {
         options.set_transport(Transport::Tls(TlsConfiguration::Rustls(tls())));
     }
     Ok(AsyncClient::new(options, 16))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broker_at_localhost_is_where_the_server_is() {
+        let host = |broker, server| {
+            broker_host(&Url::parse(broker).unwrap(), Some(server))
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(host("mqtt://localhost:1883", "10.0.2.2"), "10.0.2.2");
+        assert_eq!(host("mqtt://127.0.0.1:1883", "192.168.1.5"), "192.168.1.5");
+        assert_eq!(host("mqtt://localhost:1883", "localhost"), "localhost");
+        assert_eq!(
+            host("mqtts://broker.example.com", "api.example.com"),
+            "broker.example.com"
+        );
+    }
 }

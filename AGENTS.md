@@ -40,7 +40,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
 | `infra/` | Postgres, Redis, the broker and a test mailbox for development | Ready |
 | `sdk/` | Rust client SDK: works offline and syncs. See its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
-| `apps/` | Compose Multiplatform apps | Step 4 |
+| `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
 | `web/` | Svelte website | Step 5 |
 
 ## Commands
@@ -53,6 +53,9 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `cd backend && cargo test --workspace` | Tests the backend |
 | `cd sdk && cargo test --workspace` | Tests the SDK against a real backend and broker |
 | `cd backend && cp .env.example .env && cargo run` | Runs the server on port 8090. Emails are at `localhost:8026` |
+| `cd apps && ./gradlew desktopTest` | Tests the apps and draws every screen. Needs Java 17, Rust and the Android SDK |
+| `cd apps && ./gradlew :desktopApp:run` | Runs the desktop app against the local server |
+| `node scripts/tokens.mjs` | Copies the website's colors and sizes to the apps |
 | `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |
 | `scripts/pr-base.sh` | Prints the staging branch in use |
 | `scripts/cut-staging.sh [X.Y.Z] [--dry-run]` | Creates the next staging branch |

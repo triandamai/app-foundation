@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes">Notes</string>
+    <string name="new_note">New note</string>
+    <string name="search">Search notes</string>
+    <string name="no_notes">No notes yet</string>
+    <string name="no_notes_text">Write something down. It also works without a connection.</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="nothing_found_text">Try another word.</string>
+    <string name="choose_note">Choose a note</string>
+    <string name="title">Title</string>
+    <string name="write">Write</string>
+    <string name="pin">Pin</string>
+    <string name="delete">Delete</string>
+    <string name="needs_title">Give it a title to save it.</string>
+    <string name="offline">You're offline. Changes are sent later.</string>
+    <string name="deleted">Note deleted</string>
+    <string name="undo">Undo</string>
+    <string name="gone">This note is gone</string>
+    <string name="gone_text">It was deleted on another device.</string>
+    <string name="conflict">Someone changed this note while you were writing.</string>
+    <string name="use_theirs">Use theirs</string>
+    <string name="keep_mine">Keep mine</string>
+    <string name="problems_title">Changes not saved</string>
+    <string name="problems_count">Some changes couldn't be saved. Your text is kept.</string>
+    <string name="review">Review</string>
+    <string name="discard">Discard</string>
+    <string name="save_copy">Save as new note</string>
+    <string name="no_problems">Everything is saved</string>
+</resources>

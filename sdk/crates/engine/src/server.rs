@@ -34,6 +34,7 @@ pub fn tls() -> Arc<ClientConfig> {
 pub struct Server {
     http: Client,
     url: String,
+    host: Option<String>,
     secrets: Box<dyn SecretStore>,
     session: Mutex<Option<Session>>,
     /// One refresh at a time.
@@ -55,6 +56,10 @@ fn from_text(text: &str) -> Option<Session> {
 }
 
 impl Server {
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
+    }
+
     pub fn new(url: &str, secrets: Box<dyn SecretStore>) -> Result<Self> {
         let http = Client::builder()
             .tls_backend_preconfigured((*tls()).clone())
@@ -68,6 +73,7 @@ impl Server {
         let session = secrets.read(SESSION).and_then(|text| from_text(&text));
         Ok(Self {
             http,
+            host: url::Url::parse(url).ok().and_then(|url| url.host_str().map(Into::into)),
             url: url.trim_end_matches('/').into(),
             secrets,
             session: Mutex::new(session),

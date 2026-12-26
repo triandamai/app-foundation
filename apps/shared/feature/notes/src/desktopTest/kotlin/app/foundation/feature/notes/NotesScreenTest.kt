@@ -1,0 +1,144 @@
+@file:OptIn(ExperimentalTestApi::class)
+
+package app.foundation.feature.notes
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import app.foundation.driver.CurrentWorkspace
+import app.foundation.driver.Refused
+import app.foundation.proto.notes.CreateNote
+import app.foundation.proto.notes.ListNotes
+import app.foundation.proto.notes.Note
+import app.foundation.proto.notes.NoteList
+import app.foundation.proto.notes.RestoreNote
+import app.foundation.proto.sync.DismissRequest
+import app.foundation.proto.sync.Done
+import app.foundation.proto.sync.Problem
+import app.foundation.proto.sync.ProblemList
+import app.foundation.proto.sync.ProblemsRequest
+import app.foundation.proto.sync.SyncStatus
+import app.foundation.testing.FakeServer
+import app.foundation.testing.pictures
+import app.foundation.testing.screenTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@Composable
+private fun current(fake: FakeNotes): CurrentWorkspace {
+    val scope = rememberCoroutineScope()
+    return remember { CurrentWorkspace(fake.server.driver, scope) }
+}
+
+@Composable
+private fun List(fake: FakeNotes, onOpen: (String) -> Unit = {}) {
+    val current = current(fake)
+    val model = remember { NotesModel(fake.server.driver, current) }
+    Box {
+        NotesScreen(model, onOpen, {}, {})
+        NotesToast(model)
+    }
+}
+
+@Composable
+private fun Open(fake: FakeNotes, id: String) {
+    val (current, scope) = current(fake) to rememberCoroutineScope()
+    val list = remember { NotesModel(fake.server.driver, current) }
+    Box {
+        NoteScreen(remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) }, list::delete, {}, {})
+        NotesToast(list)
+    }
+}
+
+class NotesScreenTest {
+    private val fake = FakeNotes(MILK, TRIP, WIFI)
+
+    @Test
+    fun `searches and opens`() {
+        var opened: String? = null
+        screenTest(screen = { List(fake) { opened = it } }) {
+            onNode(hasSetTextAction() and hasContentDescription("Search notes")).performTextInput("trip")
+            onNodeWithText("Shopping").assertDoesNotExist()
+            onNodeWithText("Trip to Bandung in January").performClick()
+            assertEquals("2", opened)
+            onNode(hasSetTextAction()).performTextInput("x")
+            onNodeWithText("Nothing found").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `a failed list can be tried again`() {
+        fake.server.on<ListNotes>("notes/List") { throw Refused("storage") }
+        screenTest(screen = { List(fake) }) {
+            fake.server.on<ListNotes>("notes/List") { NoteList(listOf(MILK)) }
+            onNodeWithText("Try again").performClick()
+            onNodeWithText("Shopping").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `deleting can be undone, and says so when it can't`() = screenTest(screen = { Open(fake, "1") }) {
+        onNodeWithContentDescription("Delete").performClick()
+        onNodeWithText("Undo").performClick()
+        waitForIdle()
+        assertTrue("1" in fake.notes)
+        fake.server.on<RestoreNote>("notes/Restore") { throw Refused("offline") }
+        onNodeWithContentDescription("Delete").performClick()
+        onNodeWithText("Undo").performClick()
+        onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+    }
+
+    private fun problems() = FakeServer().apply {
+        val items = mutableListOf(
+            Problem(id = 1, feature = "notes", key = "version_conflict", record = Note.ADAPTER.encodeByteString(MILK), workspace_id = "w"),
+            Problem(id = 2, feature = "notes", key = "deleted", record = Note.ADAPTER.encodeByteString(TRIP), workspace_id = "w"),
+        )
+        on<ProblemsRequest>("sync/Problems") { ProblemList(items.toList()) }
+        on<DismissRequest>("sync/Dismiss") { asked ->
+            items.removeAll { it.id == asked.id }
+            status(SyncStatus(signed_in = true, problems = items.size))
+            Done()
+        }
+        on<CreateNote>("notes/Create") { Note(id = it.id) }
+        status(SyncStatus(signed_in = true, problems = 2))
+    }
+
+    @Test
+    fun `a refused change can be saved as a new note`() {
+        val server = problems()
+        screenTest(screen = { ProblemsScreen(remember { ProblemsModel(server.driver) }, {}) }) {
+            onAllNodes(hasText("Save as new note"))[0].performClick()
+            onNodeWithText("Someone changed this in the meantime.").assertDoesNotExist()
+            onNodeWithText("Discard").performClick()
+            onNodeWithText("Everything is saved").assertIsDisplayed()
+            assertEquals("Shopping", server.asked<CreateNote>().single().title)
+        }
+    }
+
+    @Test
+    fun `pictures`() {
+        pictures("notes", screen = { List(fake) })
+        pictures("notes-empty", language = "id", screen = { List(remember { FakeNotes().also { it.server.status(SyncStatus(signed_in = true, problems = 1)) } }) }) {
+            mainClock.advanceTimeBy(5_000)
+        }
+        lateinit var fresh: FakeNotes
+        pictures("note-conflict", screen = { Open(remember { FakeNotes(MILK).also { fresh = it } }, "1") }) {
+            onNode(hasSetTextAction() and hasContentDescription("Title")).performTextInput("Weekend ")
+            fresh.elsewhere("1", "Groceries")
+            onNodeWithText("Keep mine").assertIsDisplayed()
+        }
+        pictures("note-deleted", screen = { Open(remember { FakeNotes(MILK) }, "1") }) { onNodeWithContentDescription("Delete").performClick() }
+        pictures("problems", language = "id", screen = { ProblemsScreen(remember { ProblemsModel(problems().driver) }, {}) })
+    }
+}

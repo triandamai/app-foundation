@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes">Catatan</string>
+    <string name="new_note">Catatan baru</string>
+    <string name="search">Cari catatan</string>
+    <string name="no_notes">Belum ada catatan</string>
+    <string name="no_notes_text">Tulis sesuatu. Bisa juga tanpa koneksi.</string>
+    <string name="nothing_found">Tidak ada hasil</string>
+    <string name="nothing_found_text">Coba kata lain.</string>
+    <string name="choose_note">Pilih catatan</string>
+    <string name="title">Judul</string>
+    <string name="write">Tulis</string>
+    <string name="pin">Sematkan</string>
+    <string name="delete">Hapus</string>
+    <string name="needs_title">Beri judul agar tersimpan.</string>
+    <string name="offline">Kamu sedang offline. Perubahan dikirim nanti.</string>
+    <string name="deleted">Catatan dihapus</string>
+    <string name="undo">Urungkan</string>
+    <string name="gone">Catatan ini sudah tidak ada</string>
+    <string name="gone_text">Catatan dihapus di perangkat lain.</string>
+    <string name="conflict">Ada yang mengubah catatan ini saat kamu menulis.</string>
+    <string name="use_theirs">Pakai punya mereka</string>
+    <string name="keep_mine">Pakai punyaku</string>
+    <string name="problems_title">Perubahan tidak tersimpan</string>
+    <string name="problems_count">Beberapa perubahan tidak tersimpan. Teksmu tetap ada.</string>
+    <string name="review">Lihat</string>
+    <string name="discard">Buang</string>
+    <string name="save_copy">Simpan sebagai catatan baru</string>
+    <string name="no_problems">Semua tersimpan</string>
+</resources>

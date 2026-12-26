@@ -1,6 +1,6 @@
 # Adding a feature
 
-The steps by hand, for the backend and the SDK. `notes` is a finished example to copy from.
+The steps by hand. `notes` is a finished example to copy from.
 
 ## 1. Describe it
 Create `proto/orders.proto`, by hand or with `scripts/proto new orders`. Then:
@@ -72,3 +72,12 @@ The commands are in the [backend skill](../plugins/foundation/skills/backend-rus
 Create `sdk/features/orders/`, modelled on `sdk/features/notes`, and add it to `sdk/Cargo.toml`, `sdk/crates/sdk/Cargo.toml` and the list in `sdk/crates/sdk/src/lib.rs`. The [client SDK skill](../plugins/foundation/skills/client-sdk/SKILL.md) explains the parts.
 
 Skip this step for a feature that only makes sense online. The apps can call it anyway, and get `offline` without a connection.
+
+## 8. Show it in the apps
+Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts.
+
+```kotlin
+class OrdersModel(private val driver: Driver, workspace: CurrentWorkspace) : ViewModel()
+```
+
+Add the typed client to `Driver.kt`, the module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`, the model to `Parts.kt`, and the screen to `Routes.kt` and `App.kt`.
