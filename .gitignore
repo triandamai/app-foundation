@@ -35,3 +35,6 @@ node_modules/
 .wrangler/
 test-results/
 playwright-report/
+
+# The lockfile of a library is chosen by whoever uses it
+proto/gen/rust/Cargo.lock
