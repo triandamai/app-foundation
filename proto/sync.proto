@@ -1,0 +1,63 @@
+// generate: kotlin
+syntax = "proto3";
+
+package foundation.sync.v1;
+
+option java_package = "app.foundation.proto.sync";
+
+// Answered on the device by the client SDK. The server doesn't have this service.
+service Sync {
+  rpc Status(StatusRequest) returns (SyncStatus);
+  rpc Problems(ProblemsRequest) returns (ProblemList);
+  // Forgets a problem, once the person has seen it or saved their text elsewhere.
+  rpc Dismiss(DismissRequest) returns (Done);
+}
+
+message StatusRequest {}
+
+message SyncStatus {
+  bool signed_in = 1;
+  // Live updates are arriving.
+  bool online = 2;
+  // Commands that still have to be sent.
+  int32 unsent = 3;
+  int32 problems = 4;
+}
+
+message ProblemsRequest {}
+
+// Something done on this device that the server refused.
+message Problem {
+  int64 id = 1;
+  string feature = 2;
+  string workspace_id = 3;
+  string entity_id = 4;
+  // Why, such as version_conflict or deleted. Never show it as it is.
+  string key = 5;
+  // The record as this person left it, so the app can offer to save it as a new one.
+  bytes record = 6;
+}
+
+message ProblemList {
+  repeated Problem items = 1;
+}
+
+message DismissRequest {
+  int64 id = 1;
+}
+
+message Done {}
+
+// Sent to the app when something it may be showing has changed.
+message Event {
+  oneof kind {
+    DataChanged data = 1;
+    SyncStatus status = 2;
+  }
+}
+
+// Read the data again. It names workspaces when the list of workspaces changed.
+message DataChanged {
+  string feature = 1;
+  string workspace_id = 2;
+}
