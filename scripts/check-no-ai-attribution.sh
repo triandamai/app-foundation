@@ -19,7 +19,7 @@ case "$mode" in
     ;;
   --check)
     if [ "$target" = "-" ]; then content="$(cat)"; else content="$(cat "$target")"; fi
-    if printf '%s\n' "$content" | grep -Eiq "$PATTERN"; then
+    if grep -Eiq "$PATTERN" <<< "$content"; then
       echo "AI attribution found:" >&2
       printf '%s\n' "$content" | grep -Ein "$PATTERN" >&2
       exit 1

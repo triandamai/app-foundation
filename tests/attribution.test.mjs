@@ -38,6 +38,10 @@ test('check fails on attribution and passes without it', () => {
   assert.equal(check('docs: explain retries').code, 0);
 });
 
+test('attribution is found at the start of a very long description', () => {
+  assert.equal(check(`Generated with Claude Code\n${'a long line\n'.repeat(50_000)}`).code, 1);
+});
+
 test('an unknown mode prints the usage', () => {
   assert.equal(run(SCRIPT, ['--other']).code, 2);
 });
