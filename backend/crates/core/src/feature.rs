@@ -1,6 +1,7 @@
 //! How a feature plugs into the server.
 
 use async_trait::async_trait;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppError;
@@ -10,6 +11,27 @@ use crate::AppError;
 pub struct RequestContext {
     pub request_id: Uuid,
     pub signed_in: Option<SignedIn>,
+    /// Given for anything that may be sent again. See [`once`](crate::once).
+    pub command: Option<Command>,
+}
+
+/// The id a client gave to what it wants done. It keeps it when it tries again.
+#[derive(Clone, Debug)]
+pub struct Command {
+    pub id: Uuid,
+    /// Of the method and what was sent with it.
+    pub hash: [u8; 32],
+}
+
+impl Command {
+    pub fn new(id: Uuid, path: &str, payload: &[u8]) -> Self {
+        let hash = Sha256::new()
+            .chain_update(path)
+            .chain_update([0])
+            .chain_update(payload)
+            .finalize();
+        Self { id, hash: hash.into() }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +55,11 @@ pub trait Feature: Send + Sync {
 
     /// `None` means there is no such method.
     async fn call(&self, ctx: &RequestContext, method: &str, payload: &[u8]) -> Result<Option<Vec<u8>>, AppError>;
+
+    /// Runs every hour, to remove what isn't needed any more.
+    async fn clean_up(&self) -> Result<(), AppError> {
+        Ok(())
+    }
 }
 
 /// Turns an access token into a person.

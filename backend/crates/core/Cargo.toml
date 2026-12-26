@@ -15,6 +15,7 @@ async-trait.workspace = true
 axum.workspace = true
 prost.workspace = true
 redis.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -1,12 +1,17 @@
 //! What every feature builds on: settings, errors, the request, Postgres and Redis.
 
+pub mod changes;
+mod commands;
 pub mod config;
 mod error;
 mod feature;
 mod limiter;
+pub mod outbox;
 mod redis;
+pub mod topics;
 
+pub use commands::once;
 pub use error::AppError;
-pub use feature::{Authenticate, Feature, RequestContext, SignedIn, parse_id};
+pub use feature::{Authenticate, Command, Feature, RequestContext, SignedIn, parse_id};
 pub use limiter::Limiter;
 pub use redis::Redis;

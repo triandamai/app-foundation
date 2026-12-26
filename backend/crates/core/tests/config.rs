@@ -5,6 +5,11 @@ const COMPLETE: &[(&str, &str)] = &[
     ("DATABASE_URL", "postgres://db/app"),
     ("REDIS_URL", "redis://cache"),
     ("TOKEN_SECRET", "0123456789abcdef0123456789abcdef"),
+    ("BROKER_URL", "mqtts://broker.example.com"),
+    ("BROKER_WEB_URL", "wss://broker.example.com/mqtt"),
+    ("BROKER_API_URL", "http://broker:6060"),
+    ("BROKER_API_TOKEN", "fedcba9876543210fedcba9876543210"),
+    ("BROKER_TOKEN_SECRET", "abcdef0123456789abcdef0123456789"),
     ("SMTP_HOST", "smtp.example.com"),
     ("MAIL_FROM", "App <hello@example.com>"),
 ];
@@ -65,7 +70,16 @@ fn values_that_make_no_sense_are_refused() {
 #[test]
 fn secrets_are_left_out_of_debug_output() {
     let shown = format!("{:?}", load(&[("SMTP_PASSWORD", "mail-secret")]).unwrap());
-    for secret in ["0123456789abcdef", "mail-secret", "postgres://"] {
+    for secret in ["0123456789abcdef", "fedcba98", "mail-secret", "postgres://"] {
         assert!(!shown.contains(secret), "{shown}");
+    }
+}
+
+#[test]
+fn the_broker_needs_its_own_secret_and_sensible_addresses() {
+    let same = load(&[("BROKER_TOKEN_SECRET", "0123456789abcdef0123456789abcdef")]).unwrap_err();
+    assert!(same.contains("must differ"), "{same}");
+    for name in ["BROKER_URL", "BROKER_WEB_URL", "BROKER_API_URL"] {
+        assert!(load(&[(name, "broker.example.com")]).unwrap_err().contains(name));
     }
 }

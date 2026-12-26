@@ -37,8 +37,8 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `plugins/foundation/` | Rules and skills | Ready |
 | `scripts/`, `.githooks/`, `.github/` | Branch flow, checks, CI | Ready |
 | `proto/` | Messages shared by every side. See [its guide](proto/README.md) | Ready |
-| `backend/` | Rust server, Postgres, Redis. MQTT comes next. See [adding a feature](docs/adding-a-feature.md) | Ready |
-| `infra/` | Postgres, Redis and a test mailbox for development | Ready |
+| `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
+| `infra/` | Postgres, Redis, the broker and a test mailbox for development | Ready |
 | `sdk/` | Rust client SDK | Step 3 |
 | `apps/` | Compose Multiplatform apps | Step 4 |
 | `web/` | Svelte website | Step 5 |
@@ -49,7 +49,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `npm test` | Tests the scripts, rules, skills and guides |
 | `scripts/proto new`, `gen`, `check`, `decode` | Creates schemas and generates Rust, Kotlin and TypeScript |
 | `npm run test:proto` | Tests that script |
-| `docker compose -f infra/compose.yml up -d --wait` | Starts what the backend and its tests need |
+| `docker compose -f infra/compose.yml up -d --wait --build` | Starts what the backend and its tests need |
 | `cd backend && cargo test --workspace` | Tests the backend |
 | `cd backend && cp .env.example .env && cargo run` | Runs the server on port 8090. Emails are at `localhost:8026` |
 | `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |

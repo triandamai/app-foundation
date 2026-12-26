@@ -25,6 +25,17 @@ services:
       interval: 1s
       retries: 60
 
+  broker:
+    build: broker
+    environment:
+      BROKER_TOKEN_SECRET: development-only-broker-secret-change-me
+      BROKER_API_TOKEN: development-only-broker-api-token-change-me
+    ports: ['127.0.0.1:1893:1883', '127.0.0.1:8093:8080', '127.0.0.1:6093:6060']
+    healthcheck:
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '1883']
+      interval: 1s
+      retries: 60
+
   # Catches every email. Read them at http://localhost:8026
   mail:
     image: axllent/mailpit:latest

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use foundation_auth::{Role, create_workspace, require_member};
-use foundation_core::{AppError, Limiter, Redis, RequestContext, parse_id};
+use foundation_core::{AppError, Limiter, Redis, RequestContext, once, outbox, parse_id};
 use foundation_mail::{Mailer, clean_address};
 use foundation_proto::workspaces::{self as proto, *};
 use sqlx::{PgConnection, PgPool};
@@ -77,7 +77,9 @@ fn clean_name(input: &str) -> Result<&str, AppError> {
 /// Takes someone out. Call it while holding the workspace's lock.
 async fn take_out(tx: &mut PgConnection, id: Uuid, user_id: Uuid, role: Role) -> Result<(), AppError> {
     keep_an_owner(tx, id, user_id, role).await?;
-    repo::remove_member(tx, id, user_id).await
+    repo::remove_member(&mut *tx, id, user_id).await?;
+    outbox::signal_user(tx, user_id).await?;
+    outbox::disconnect_user(tx, user_id).await
 }
 
 async fn keep_an_owner(tx: &mut PgConnection, id: Uuid, user_id: Uuid, role: Role) -> Result<(), AppError> {
@@ -110,18 +112,24 @@ impl WorkspacesHandler for Workspaces {
 
     async fn create(&self, ctx: &RequestContext, request: CreateRequest) -> Result<Workspace, AppError> {
         let me = ctx.user()?.user_id;
-        let mut tx = self.db.begin().await?;
-        let id = create_workspace(&mut tx, me, clean_name(&request.name)?, false).await?;
-        let row = repo::find(&mut *tx, id, me).await?;
-        tx.commit().await?;
-        Ok(workspace(row))
+        let name = clean_name(&request.name)?;
+        once(&self.db, ctx, async |tx| {
+            let id = create_workspace(&mut *tx, me, name, false).await?;
+            outbox::signal_user(&mut *tx, me).await?;
+            Ok(workspace(repo::find(tx, id, me).await?))
+        })
+        .await
     }
 
     async fn rename(&self, ctx: &RequestContext, request: RenameRequest) -> Result<Workspace, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        require_member(&self.db, me, id, Role::Admin).await?;
-        repo::rename(&self.db, id, clean_name(&request.name)?).await?;
-        Ok(workspace(repo::find(&self.db, id, me).await?))
+        once(&self.db, ctx, async |tx| {
+            require_member(&mut *tx, me, id, Role::Admin).await?;
+            repo::rename(&mut *tx, id, clean_name(&request.name)?).await?;
+            outbox::signal_members(&mut *tx, id).await?;
+            Ok(workspace(repo::find(tx, id, me).await?))
+        })
+        .await
     }
 
     async fn members(&self, ctx: &RequestContext, request: MembersRequest) -> Result<MemberList, AppError> {
@@ -203,58 +211,64 @@ impl WorkspacesHandler for Workspaces {
         request: AcceptInvitationRequest,
     ) -> Result<Workspace, AppError> {
         let me = ctx.user()?.user_id;
-        let mut tx = self.db.begin().await?;
-        let (id, role) = repo::use_invitation(&mut *tx, parse_id(&request.invitation_id)?, me).await?;
-        repo::add_member(&mut *tx, id, me, role).await?;
-        let row = repo::find(&mut *tx, id, me).await?;
-        tx.commit().await?;
-        Ok(workspace(row))
+        let invitation = parse_id(&request.invitation_id)?;
+        once(&self.db, ctx, async |tx| {
+            let (id, role) = repo::use_invitation(&mut *tx, invitation, me).await?;
+            repo::add_member(&mut *tx, id, me, role).await?;
+            outbox::signal_user(&mut *tx, me).await?;
+            Ok(workspace(repo::find(tx, id, me).await?))
+        })
+        .await
     }
 
     async fn change_role(&self, ctx: &RequestContext, request: ChangeRoleRequest) -> Result<Done, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        let mut tx = self.db.begin().await?;
-        repo::lock(&mut tx, id).await?;
-        let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
-        let role = role_in(request.role())?;
-        let whom = parse_id(&request.user_id)?;
-        let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
-        if role > mine || theirs > mine {
-            return Err(AppError::Forbidden);
-        }
-        if role != Role::Owner {
-            keep_an_owner(&mut tx, id, whom, theirs).await?;
-        }
-        repo::set_role(&mut *tx, id, whom, role).await?;
-        tx.commit().await?;
-        Ok(Done {})
+        once(&self.db, ctx, async |tx| {
+            repo::lock(&mut *tx, id).await?;
+            let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
+            let role = role_in(request.role())?;
+            let whom = parse_id(&request.user_id)?;
+            let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
+            if role > mine || theirs > mine {
+                return Err(AppError::Forbidden);
+            }
+            if role != Role::Owner {
+                keep_an_owner(&mut *tx, id, whom, theirs).await?;
+            }
+            repo::set_role(&mut *tx, id, whom, role).await?;
+            outbox::signal_user(&mut *tx, whom).await?;
+            Ok(Done {})
+        })
+        .await
     }
 
     async fn remove_member(&self, ctx: &RequestContext, request: RemoveMemberRequest) -> Result<Done, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        let mut tx = self.db.begin().await?;
-        repo::lock(&mut tx, id).await?;
-        let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
-        let whom = parse_id(&request.user_id)?;
-        let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
-        if theirs > mine {
-            return Err(AppError::Forbidden);
-        }
-        take_out(&mut tx, id, whom, theirs).await?;
-        tx.commit().await?;
-        Ok(Done {})
+        once(&self.db, ctx, async |tx| {
+            repo::lock(&mut *tx, id).await?;
+            let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
+            let whom = parse_id(&request.user_id)?;
+            let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
+            if theirs > mine {
+                return Err(AppError::Forbidden);
+            }
+            take_out(&mut *tx, id, whom, theirs).await?;
+            Ok(Done {})
+        })
+        .await
     }
 
     async fn leave(&self, ctx: &RequestContext, request: LeaveRequest) -> Result<Done, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        let mut tx = self.db.begin().await?;
-        let personal = repo::lock(&mut tx, id).await?;
-        let mine = require_member(&mut *tx, me, id, Role::Member).await?;
-        if personal {
-            return Err(AppError::Conflict("personal_workspace"));
-        }
-        take_out(&mut tx, id, me, mine).await?;
-        tx.commit().await?;
-        Ok(Done {})
+        once(&self.db, ctx, async |tx| {
+            let personal = repo::lock(&mut *tx, id).await?;
+            let mine = require_member(&mut *tx, me, id, Role::Member).await?;
+            if personal {
+                return Err(AppError::Conflict("personal_workspace"));
+            }
+            take_out(&mut *tx, id, me, mine).await?;
+            Ok(Done {})
+        })
+        .await
     }
 }

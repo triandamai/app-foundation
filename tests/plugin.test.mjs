@@ -16,7 +16,7 @@ const RULES = [
   'strict-tdd-no-test-bypass',
   'workers-compatible',
 ];
-const SKILLS = ['attention-to-detail', 'backend-rust', 'design-taste', 'final-visual-gate', 'product-design-rules', 'ship'];
+const SKILLS = ['attention-to-detail', 'backend-rust', 'design-taste', 'final-visual-gate', 'product-design-rules', 'realtime', 'ship'];
 
 /** Folders that later steps create. Remove an entry when its folder arrives. */
 const PLANNED = ['web/', 'apps/', 'sdk/'];

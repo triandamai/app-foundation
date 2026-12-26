@@ -52,7 +52,7 @@ pub async fn find(db: impl PgExecutor<'_>, id: Uuid, user_id: Uuid) -> Result<Wo
 
 /// Makes changes to the members of one workspace take turns. Returns whether it is personal.
 pub async fn lock(tx: &mut PgConnection, id: Uuid) -> Result<bool, AppError> {
-    let personal = sqlx::query_scalar("SELECT personal FROM workspaces WHERE id = $1 FOR UPDATE")
+    let personal = sqlx::query_scalar("SELECT personal FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(id)
         .fetch_optional(tx)
         .await?;

@@ -5,7 +5,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use foundation_core::{AppError, RequestContext};
+use foundation_core::{AppError, Command, RequestContext};
 use tower_http::catch_panic::CatchPanicLayer;
 use tracing::Instrument;
 use uuid::Uuid;
@@ -57,7 +57,7 @@ async fn call(
     request: Request,
 ) -> Result<Response, AppError> {
     let work = async {
-        let feature = state.features.get(feature.as_str()).ok_or(AppError::NotFound)?;
+        let handler = state.features.get(feature.as_str()).ok_or(AppError::NotFound)?;
         let request_id = request
             .extensions()
             .get::<RequestId>()
@@ -66,9 +66,15 @@ async fn call(
             Some(token) => state.auth.authenticate(token).await?,
             None => None,
         };
+        let command_id = command_id(request.headers())?;
         let payload = read(request).await?;
-        let ctx = RequestContext { request_id, signed_in };
-        feature.call(&ctx, &method, &payload).await?.ok_or(AppError::NotFound)
+        let command = command_id.map(|id| Command::new(id, &format!("{feature}/{method}"), &payload));
+        let ctx = RequestContext {
+            request_id,
+            signed_in,
+            command,
+        };
+        handler.call(&ctx, &method, &payload).await?.ok_or(AppError::NotFound)
     };
     // Dropping the work rolls back whatever it had open in Postgres.
     let answer = tokio::time::timeout(state.timeout, work).await.unwrap_or_else(|_| {
@@ -84,6 +90,17 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+}
+
+fn command_id(headers: &HeaderMap) -> Result<Option<Uuid>, AppError> {
+    let Some(id) = headers.get("x-command-id") else {
+        return Ok(None);
+    };
+    let id = id.to_str().ok().and_then(|id| id.parse().ok());
+    id.map(Some).ok_or(AppError::Invalid {
+        key: "invalid_command_id",
+        field: None,
+    })
 }
 
 async fn read(request: Request) -> Result<Bytes, AppError> {

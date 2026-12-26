@@ -11,6 +11,8 @@ use foundation_auth::Accounts;
 use foundation_core::config::Config;
 use foundation_core::{Authenticate, Feature, Redis};
 use foundation_mail::{ConsoleMailer, Mailer, SmtpMailer};
+use foundation_notes::Notes;
+use foundation_realtime::{Addresses, Broker, BrokerTokens, Realtime, deliver_forever};
 use foundation_workspaces::Workspaces;
 use sqlx::PgPool;
 
@@ -24,6 +26,7 @@ pub struct AppState {
     pub auth: Arc<dyn Authenticate>,
     pub features: Arc<HashMap<&'static str, Box<dyn Feature>>>,
     pub timeout: Duration,
+    broker: Broker,
 }
 
 /// What the features are built from.
@@ -32,6 +35,7 @@ pub struct Services {
     pub redis: Redis,
     pub mailer: Arc<dyn Mailer>,
     pub token_secret: String,
+    pub broker: foundation_core::config::Broker,
 }
 
 impl Services {
@@ -46,6 +50,7 @@ impl Services {
             redis,
             mailer,
             token_secret: config.token_secret.clone(),
+            broker: config.broker.clone(),
         })
     }
 }
@@ -58,11 +63,21 @@ impl AppState {
             redis,
             mailer,
             token_secret,
+            broker,
         } = services;
         let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret)?;
         let mut features: Vec<Box<dyn Feature>> = vec![
             Box::new(accounts.clone()),
             Box::new(Workspaces::new(db.clone(), redis, mailer)),
+            Box::new(Realtime::new(
+                db.clone(),
+                BrokerTokens::new(&broker.token_secret)?,
+                Addresses {
+                    app: broker.url,
+                    web: broker.web_url,
+                },
+            )),
+            Box::new(Notes::new(db.clone())),
         ];
         features.extend(extra);
 
@@ -79,7 +94,22 @@ impl AppState {
             auth: Arc::new(accounts),
             features: Arc::new(by_name),
             timeout: REQUEST_TIMEOUT,
+            broker: Broker::new(&broker.api_url, &broker.api_token)?,
         })
+    }
+
+    /// Tells the broker about changes. Never ends, so give it a task of its own.
+    pub fn deliver(&self) -> impl Future<Output = ()> + Send + use<> {
+        deliver_forever(self.db.clone(), self.broker.clone())
+    }
+
+    /// Removes what is old. One feature's problem doesn't stop the others.
+    pub async fn clean_up(&self) {
+        for (feature, handler) in self.features.iter() {
+            if let Err(error) = handler.clean_up().await {
+                tracing::error!(%feature, %error, "cleaning up failed");
+            }
+        }
     }
 }
 

@@ -1,5 +1,8 @@
 use foundation_core::Limiter;
-use foundation_proto::accounts::{CodeSent, NewDevice, SendCodeRequest, Session, SignUpRequest};
+use foundation_proto::accounts::{
+    CodeSent, NewDevice, SendCodeRequest, Session, SignInWithPasswordRequest, SignUpRequest,
+};
+use foundation_proto::workspaces::{ListRequest, WorkspaceList};
 use uuid::Uuid;
 
 use crate::TestApp;
@@ -19,6 +22,8 @@ pub struct Person {
     pub access_token: String,
     pub refresh_token: String,
     pub device_id: String,
+    /// Their personal one.
+    pub workspace_id: String,
 }
 
 impl Person {
@@ -37,7 +42,21 @@ impl Person {
             device: new_device(),
         };
         let session: Session = app.call("accounts/SignUp", None, &request).await.expect("an account");
+        Self::with(app, session, email, password).await
+    }
+
+    async fn with(app: &TestApp, session: Session, email: &str, password: &str) -> Self {
+        let list: WorkspaceList = app
+            .call("workspaces/List", Some(&session.access_token), &ListRequest {})
+            .await
+            .expect("workspaces");
+        let own = list
+            .items
+            .into_iter()
+            .find(|workspace| workspace.personal)
+            .expect("a personal workspace");
         Self {
+            workspace_id: own.id,
             user_id: session.user.expect("a user").id,
             email: email.into(),
             password: password.into(),
@@ -45,6 +64,19 @@ impl Person {
             refresh_token: session.refresh_token,
             device_id: session.device_id,
         }
+    }
+
+    pub async fn second_device(&self, app: &TestApp) -> Self {
+        let request = SignInWithPasswordRequest {
+            email: self.email.clone(),
+            password: self.password.clone(),
+            device: new_device(),
+        };
+        let session: Session = app
+            .call("accounts/SignInWithPassword", None, &request)
+            .await
+            .expect("a session");
+        Self::with(app, session, &self.email, &self.password).await
     }
 }
 

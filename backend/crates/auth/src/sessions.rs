@@ -4,7 +4,7 @@
 //! still works for a minute. Used later than that, two parties hold it, so the device is signed
 //! out and both have to sign in again.
 
-use foundation_core::{AppError, SignedIn};
+use foundation_core::{AppError, SignedIn, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -113,9 +113,9 @@ pub async fn sign_out_device(tx: &mut PgConnection, user_id: Uuid, device_id: Uu
     }
     sqlx::query("DELETE FROM refresh_tokens WHERE device_id = $1")
         .bind(device_id)
-        .execute(tx)
+        .execute(&mut *tx)
         .await?;
-    Ok(())
+    outbox::disconnect_device(tx, device_id).await
 }
 
 pub async fn sign_out_everywhere(tx: &mut PgConnection, user_id: Uuid) -> Result<(), AppError> {

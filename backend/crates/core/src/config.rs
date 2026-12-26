@@ -29,12 +29,25 @@ pub struct Smtp {
 }
 
 #[derive(Clone)]
+pub struct Broker {
+    /// For apps, `mqtt://` or `mqtts://`.
+    pub url: String,
+    /// For browsers, `ws://` or `wss://`.
+    pub web_url: String,
+    /// Only this server may reach it.
+    pub api_url: String,
+    pub api_token: String,
+    pub token_secret: String,
+}
+
+#[derive(Clone)]
 pub struct Config {
     pub environment: Environment,
     pub port: u16,
     pub database_url: String,
     pub redis_url: String,
     pub token_secret: String,
+    pub broker: Broker,
     pub smtp: Option<Smtp>,
 }
 
@@ -65,11 +78,18 @@ impl Config {
         let port = settings.port("PORT", 8080);
         let database_url = settings.required("DATABASE_URL");
         let redis_url = settings.required("REDIS_URL");
-        let token_secret = settings.required("TOKEN_SECRET");
-        if !token_secret.is_empty() && token_secret.len() < SHORTEST_SECRET {
+        let token_secret = settings.secret("TOKEN_SECRET");
+        let broker = Broker {
+            url: settings.address("BROKER_URL", &["mqtt://", "mqtts://"]),
+            web_url: settings.address("BROKER_WEB_URL", &["ws://", "wss://"]),
+            api_url: settings.address("BROKER_API_URL", &["http://"]),
+            api_token: settings.secret("BROKER_API_TOKEN"),
+            token_secret: settings.secret("BROKER_TOKEN_SECRET"),
+        };
+        if !token_secret.is_empty() && token_secret == broker.token_secret {
             settings
                 .problems
-                .push(format!("TOKEN_SECRET needs at least {SHORTEST_SECRET} characters"));
+                .push("BROKER_TOKEN_SECRET must differ from TOKEN_SECRET".into());
         }
         let smtp = settings.smtp(environment);
         if !settings.problems.is_empty() {
@@ -81,6 +101,7 @@ impl Config {
             database_url,
             redis_url,
             token_secret,
+            broker,
             smtp,
         })
     }
@@ -114,6 +135,24 @@ impl Settings<'_> {
             self.problems.push(format!("{name} is missing"));
             String::new()
         })
+    }
+
+    fn secret(&mut self, name: &str) -> String {
+        let secret = self.required(name);
+        if !secret.is_empty() && secret.len() < SHORTEST_SECRET {
+            self.problems
+                .push(format!("{name} needs at least {SHORTEST_SECRET} characters"));
+        }
+        secret
+    }
+
+    fn address(&mut self, name: &str, starts: &[&str]) -> String {
+        let address = self.required(name);
+        if !address.is_empty() && !starts.iter().any(|start| address.starts_with(start)) {
+            self.problems
+                .push(format!("{name} must start with {}", starts.join(" or ")));
+        }
+        address
     }
 
     fn port(&mut self, name: &str, default: u16) -> u16 {
