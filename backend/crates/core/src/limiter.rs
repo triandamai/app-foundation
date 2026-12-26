@@ -44,4 +44,12 @@ impl Limiter {
             retry_after: Duration::from_millis(left.max(1) as u64),
         })
     }
+
+    /// Starts counting from zero again.
+    pub async fn forget(&self, key: &str) -> Result<(), AppError> {
+        let key = self.redis.key(&format!("limit:{key}"));
+        self.redis
+            .run(async |redis| redis::cmd("DEL").arg(key).query_async(redis).await)
+            .await
+    }
 }

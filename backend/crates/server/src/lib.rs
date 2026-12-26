@@ -6,8 +6,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
+use foundation_auth::Accounts;
 use foundation_core::config::Config;
-use foundation_core::{AppError, Authenticate, Feature, Redis, SignedIn};
+use foundation_core::{Authenticate, Feature, Redis};
+use foundation_mail::{ConsoleMailer, Mailer, SmtpMailer};
 use sqlx::PgPool;
 
 pub use http::router;
@@ -22,42 +25,61 @@ pub struct AppState {
     pub timeout: Duration,
 }
 
+/// What the features are built from.
+pub struct Services {
+    pub db: PgPool,
+    pub redis: Redis,
+    pub mailer: Arc<dyn Mailer>,
+    pub token_secret: String,
+}
+
+impl Services {
+    pub fn new(config: &Config, db: PgPool) -> anyhow::Result<Self> {
+        let mailer: Arc<dyn Mailer> = match &config.smtp {
+            Some(smtp) => Arc::new(SmtpMailer::new(smtp)?),
+            None => Arc::new(ConsoleMailer),
+        };
+        let redis = Redis::new(&config.redis_url, "foundation").context("REDIS_URL isn't valid")?;
+        Ok(Self {
+            db,
+            redis,
+            mailer,
+            token_secret: config.token_secret.clone(),
+        })
+    }
+}
+
 impl AppState {
-    /// Panics at start-up when two features share a name, since one would never be reached.
-    pub fn new(db: PgPool, auth: Arc<dyn Authenticate>, features: Vec<Box<dyn Feature>>) -> Self {
+    /// Every feature the server has. `extra` is for tests.
+    pub fn new(services: Services, extra: Vec<Box<dyn Feature>>) -> anyhow::Result<Self> {
+        let Services {
+            db,
+            redis,
+            mailer,
+            token_secret,
+        } = services;
+        let accounts = Accounts::new(db.clone(), redis, mailer, &token_secret)?;
+        let mut features: Vec<Box<dyn Feature>> = vec![Box::new(accounts.clone())];
+        features.extend(extra);
+
         let mut by_name = HashMap::new();
         for feature in features {
             let name = feature.name();
-            assert!(
+            anyhow::ensure!(
                 by_name.insert(name, feature).is_none(),
                 "two features are called {name}"
             );
         }
-        Self {
+        Ok(Self {
             db,
-            auth,
+            auth: Arc::new(accounts),
             features: Arc::new(by_name),
             timeout: REQUEST_TIMEOUT,
-        }
-    }
-
-    /// The real server.
-    pub fn from_config(_config: &Config, db: PgPool, _redis: Redis) -> anyhow::Result<Self> {
-        Ok(Self::new(db, Arc::new(Nobody), vec![]))
+        })
     }
 }
 
 /// Brings the database up to date. Safe when several servers start together: sqlx holds a lock.
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     sqlx::migrate!("../../migrations").run(db).await
-}
-
-/// Until there are accounts, everybody is signed out.
-struct Nobody;
-
-#[async_trait::async_trait]
-impl Authenticate for Nobody {
-    async fn authenticate(&self, _: &str) -> Result<Option<SignedIn>, AppError> {
-        Ok(None)
-    }
 }

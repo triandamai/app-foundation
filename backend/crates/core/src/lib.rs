@@ -7,6 +7,6 @@ mod limiter;
 mod redis;
 
 pub use error::AppError;
-pub use feature::{Authenticate, Feature, RequestContext, SignedIn};
+pub use feature::{Authenticate, Feature, RequestContext, SignedIn, parse_id};
 pub use limiter::Limiter;
 pub use redis::Redis;

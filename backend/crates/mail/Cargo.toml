@@ -12,4 +12,7 @@ workspace = true
 foundation-core.workspace = true
 async-trait.workspace = true
 lettre.workspace = true
-tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

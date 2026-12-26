@@ -1,9 +1,8 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use foundation_core::Redis;
 use foundation_core::config::{Config, Environment};
-use foundation_server::{AppState, migrate, router};
+use foundation_server::{AppState, Services, migrate, router};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -26,9 +25,8 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("Postgres can't be reached")?;
     migrate(&db).await.context("the database couldn't be updated")?;
-    let redis = Redis::new(&config.redis_url, "foundation").context("REDIS_URL isn't valid")?;
 
-    let state = AppState::from_config(&config, db.clone(), redis)?;
+    let state = AppState::new(Services::new(&config, db.clone())?, vec![])?;
     let listener = TcpListener::bind(("0.0.0.0", config.port))
         .await
         .context("the port is in use")?;

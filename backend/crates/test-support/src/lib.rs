@@ -2,23 +2,28 @@
 //! Needs the services from `infra/compose.yml`.
 
 mod database;
+mod mailbox;
+mod people;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request};
-use foundation_core::{AppError, Authenticate, Feature, Redis, SignedIn};
+use foundation_core::{Feature, Redis};
 use foundation_proto::common::ErrorBody;
-use foundation_server::{AppState, REQUEST_TIMEOUT, router};
+use foundation_server::{AppState, REQUEST_TIMEOUT, Services, router};
 use prost::Message;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use database::TestDatabase;
+pub use mailbox::Mailbox;
+pub use people::{Person, new_device};
+
+pub const TOKEN_SECRET: &str = "a-secret-that-only-the-tests-use";
 
 fn setting(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_owned())
@@ -56,17 +61,9 @@ impl Default for Setup {
 pub struct TestApp {
     pub db: PgPool,
     pub redis: Redis,
+    pub mailbox: Mailbox,
     router: Router,
     _database: TestDatabase,
-}
-
-struct Nobody;
-
-#[async_trait]
-impl Authenticate for Nobody {
-    async fn authenticate(&self, _: &str) -> Result<Option<SignedIn>, AppError> {
-        Ok(None)
-    }
 }
 
 pub async fn app() -> TestApp {
@@ -81,11 +78,19 @@ pub async fn app_with(setup: Setup) -> TestApp {
     } else {
         redis()
     };
-    let mut state = AppState::new(db.clone(), Arc::new(Nobody), setup.features);
+    let mailbox = Mailbox::default();
+    let services = Services {
+        db: db.clone(),
+        redis: redis.clone(),
+        mailer: Arc::new(mailbox.clone()),
+        token_secret: TOKEN_SECRET.into(),
+    };
+    let mut state = AppState::new(services, setup.features).expect("a server");
     state.timeout = setup.timeout;
     TestApp {
         db,
         redis,
+        mailbox,
         router: router(state),
         _database: database,
     }
@@ -118,6 +123,22 @@ impl TestApp {
             request = request.header("authorization", format!("Bearer {token}"));
         }
         self.send(request.body(Body::from(body))).await
+    }
+
+    /// Calls `feature/Method`. A refusal gives its key.
+    pub async fn call<Request: Message, Answer: Message + Default>(
+        &self,
+        method: &str,
+        token: Option<&str>,
+        request: &Request,
+    ) -> Result<Answer, String> {
+        let answer = self
+            .post(&format!("/api/{method}"), token, request.encode_to_vec())
+            .await;
+        if answer.status != 200 {
+            return Err(answer.key());
+        }
+        Ok(Answer::decode(answer.body.as_slice()).expect("the expected message"))
     }
 
     async fn send(&self, request: Result<Request<Body>, axum::http::Error>) -> Answer {

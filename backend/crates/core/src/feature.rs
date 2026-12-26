@@ -42,3 +42,8 @@ pub trait Authenticate: Send + Sync {
     /// must not sign anyone out.
     async fn authenticate(&self, access_token: &str) -> Result<Option<SignedIn>, AppError>;
 }
+
+/// Reads an id a client sent. One that isn't even an id can't belong to anything.
+pub fn parse_id(id: &str) -> Result<Uuid, AppError> {
+    id.parse().map_err(|_| AppError::NotFound)
+}

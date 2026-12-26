@@ -1,1 +1,13 @@
+//! Accounts, sign-in and devices. The `accounts` feature, and the check every request goes through.
 
+mod codes;
+mod email;
+mod passwords;
+mod service;
+mod sessions;
+mod tokens;
+
+pub use codes::minute_limit;
+pub use passwords::hash as hash_password;
+pub use service::Accounts;
+pub use sessions::sign_out_device;
