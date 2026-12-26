@@ -1,0 +1,37 @@
+.DS_Store
+.idea/
+.superpowers/
+.worktrees/
+
+# Agent tooling: shared settings, hooks, rules and skills are tracked, everything else stays local
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/rules/
+!.claude/skills/
+
+# Secrets and signing files
+.env
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Rust
+target/
+
+# Gradle, Kotlin and Xcode
+.gradle/
+.kotlin/
+build/
+xcuserdata/
+
+# Node, SvelteKit and Workers
+node_modules/
+.svelte-kit/
+.wrangler/
+test-results/
+playwright-report/
