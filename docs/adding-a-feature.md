@@ -1,0 +1,61 @@
+# Adding a feature
+
+The steps by hand, for the backend. Each client gets its own section when it is built. `workspaces` is a finished example to read alongside.
+
+## 1. Describe it
+Create `proto/orders.proto`, by hand or with `scripts/proto new orders`. Then:
+
+```bash
+scripts/proto gen orders
+```
+
+## 2. Store it
+Add `backend/migrations/<time>_orders.sql`. Data that belongs to a workspace has a `workspace_id` that refers to `workspaces`.
+
+## 3. Test it
+Create `backend/features/orders/` with a `Cargo.toml` like the one in `features/workspaces`, and write `tests/orders.rs` first:
+
+```rust
+let app = app().await;
+let ayu = Person::sign_up(&app, "ayu@example.com").await;
+let order: Order = app.call("orders/Create", Some(&ayu.access_token), &request).await.unwrap();
+```
+
+## 4. Write it
+`src/service.rs` implements the generated trait. The compiler lists what is missing.
+
+```rust
+impl OrdersHandler for Orders {
+    type Context = RequestContext;
+    type Error = AppError;
+
+    async fn create(&self, ctx: &RequestContext, request: CreateOrder) -> Result<Order, AppError> {
+        let me = ctx.user()?;
+        require_member(&self.db, me.user_id, parse_id(&request.workspace_id)?, Role::Member).await?;
+        …
+    }
+}
+```
+
+`src/lib.rs` says what the feature is called, which makes it reachable at `/api/orders/{Method}`:
+
+```rust
+#[async_trait]
+impl Feature for Orders {
+    fn name(&self) -> &'static str {
+        "orders"
+    }
+
+    async fn call(&self, ctx: &RequestContext, method: &str, payload: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
+        self.dispatch(ctx, method, payload).await
+    }
+}
+```
+
+## 5. Register it
+- `backend/Cargo.toml`: one line under `[workspace.dependencies]`
+- `backend/crates/server/Cargo.toml`: one line
+- `backend/crates/server/src/lib.rs`: one line in the list in `AppState::new`
+
+## 6. Check it
+The commands are in the [backend skill](../plugins/foundation/skills/backend-rust/SKILL.md).

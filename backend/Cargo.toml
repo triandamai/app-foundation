@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "features/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,6 +18,7 @@ foundation-mail = { path = "crates/mail" }
 foundation-proto = { path = "../proto/gen/rust" }
 foundation-server = { path = "crates/server" }
 foundation-test-support = { path = "crates/test-support" }
+foundation-workspaces = { path = "features/workspaces" }
 
 anyhow = "1"
 argon2 = "0.6"

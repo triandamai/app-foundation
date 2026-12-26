@@ -697,6 +697,7 @@ dependencies = [
  "foundation-mail",
  "foundation-proto",
  "foundation-test-support",
+ "foundation-workspaces",
  "prost",
  "sqlx",
  "tokio",
@@ -722,6 +723,23 @@ dependencies = [
  "sqlx",
  "tokio",
  "tower",
+ "uuid",
+]
+
+[[package]]
+name = "foundation-workspaces"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "foundation-auth",
+ "foundation-core",
+ "foundation-mail",
+ "foundation-proto",
+ "foundation-test-support",
+ "prost",
+ "sqlx",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::access::create_workspace;
 use crate::codes::{self, Codes};
 use crate::tokens::AccessTokens;
 use crate::{email, passwords, sessions};
@@ -154,11 +155,12 @@ impl AccountsHandler for Accounts {
         )
         .bind(Uuid::now_v7())
         .bind(&address)
-        .bind(name)
+        .bind(&name)
         .bind(password_hash)
         .fetch_optional(&mut *tx)
         .await?;
         let user_id = user_id.ok_or(AppError::Conflict("account_exists"))?;
+        create_workspace(&mut tx, user_id, &name, true).await?;
         let session = self.start(&mut tx, user_id, &device).await?;
         self.codes.use_up(code).await?;
         tx.commit().await?;

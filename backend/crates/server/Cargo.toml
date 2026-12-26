@@ -13,6 +13,7 @@ foundation-auth.workspace = true
 foundation-core.workspace = true
 foundation-mail.workspace = true
 foundation-proto.workspace = true
+foundation-workspaces.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true

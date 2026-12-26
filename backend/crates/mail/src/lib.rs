@@ -20,7 +20,8 @@ pub struct Email {
 pub enum MailError {
     #[error("the email couldn't be put together: {0}")]
     Build(String),
-    #[error("the mail server refused or didn't answer: {0}")]
+    /// Only the code, because mail servers like to repeat the address in their answer.
+    #[error("the mail server refused or didn't answer: {}", .0.status().map_or("no answer".into(), |code| code.to_string()))]
     Send(#[from] lettre::transport::smtp::Error),
 }
 

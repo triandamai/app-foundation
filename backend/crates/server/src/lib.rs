@@ -11,6 +11,7 @@ use foundation_auth::Accounts;
 use foundation_core::config::Config;
 use foundation_core::{Authenticate, Feature, Redis};
 use foundation_mail::{ConsoleMailer, Mailer, SmtpMailer};
+use foundation_workspaces::Workspaces;
 use sqlx::PgPool;
 
 pub use http::router;
@@ -58,8 +59,11 @@ impl AppState {
             mailer,
             token_secret,
         } = services;
-        let accounts = Accounts::new(db.clone(), redis, mailer, &token_secret)?;
-        let mut features: Vec<Box<dyn Feature>> = vec![Box::new(accounts.clone())];
+        let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret)?;
+        let mut features: Vec<Box<dyn Feature>> = vec![
+            Box::new(accounts.clone()),
+            Box::new(Workspaces::new(db.clone(), redis, mailer)),
+        ];
         features.extend(extra);
 
         let mut by_name = HashMap::new();

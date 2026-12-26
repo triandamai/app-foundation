@@ -2,10 +2,10 @@ name: Backend
 
 on:
   pull_request:
-    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
   push:
     branches: [main, 'staging/**', 'release/**']
-    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
 
 permissions:
   contents: read
@@ -35,6 +35,17 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Try the running server
+        run: |
+          npm ci --prefix ../proto --silent
+          cp .env.example .env
+          cargo build --locked --bin foundation-server
+          ./target/debug/foundation-server &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors localhost:8090/healthz
+          node --no-warnings --experimental-transform-types ../scripts/smoke.mjs
 
   image:
     name: Backend image

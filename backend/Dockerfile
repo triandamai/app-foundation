@@ -6,6 +6,9 @@ WORKDIR /app
 COPY proto/gen/rust proto/gen/rust
 COPY backend backend
 WORKDIR /app/backend
+# Cargo compares dates, and copied files can be older than the cached build. Touching them makes
+# sure our own code is always built again; the libraries stay cached.
+RUN find /app -name '*.rs' -not -path '*/target/*' -exec touch {} +
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
 	--mount=type=cache,target=/app/backend/target \
 	cargo build --release --locked --bin foundation-server \

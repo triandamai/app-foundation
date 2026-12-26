@@ -164,6 +164,12 @@ kotlin: a non-optional text or number field has no default value; base_version b
 
 **Done when** step 1 works on a clean checkout and the PR is green.
 
+## Changed while building
+
+- **An account is only made together with a correct emailed code.** `SendCode` always emails a code, whether or not the address has an account. `SignUp`, `SignInWithCode` and `ResetPassword` each use one up. So there are no unconfirmed accounts, and nobody can set a password on someone else's address in advance.
+- **Invitations have no secret link.** Accepting needs a signed-in person with the invited address, which is already proven. `MyInvitations` and `CancelInvitation` were added.
+- `RequestContext` is `{ request_id, signed_in }`, and methods call `ctx.user()?`, because signing up has no user yet.
+
 ## Next: step 2B
 
 Its plan is written once the broker is chosen. First task: prove, on the real broker, that it refuses another workspace's topic, any publish from an app, a client id that isn't the token's, and an expired token, and that it can disconnect a device on request. Then the change log, safe retries, deletions, and `notes`.
