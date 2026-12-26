@@ -84,7 +84,15 @@ scripts/, .github/, .githooks/, AGENTS.md, DESIGN.md
 
 ## 5. Realtime
 
-**Broker.** EMQX, as in Nomi. Its open-source 5.8 line, which Nomi runs, is past its announced end of support. Newer versions use the Business Source License: free for a single node, paid for a cluster. The foundation pins a currently supported release as a single node **[call]**. Nothing in the SDK is EMQX-specific, so moving to another broker changes the token and access-control setup only.
+**Broker. Open, waiting for the owner.** The first version of this design chose EMQX and said a single node is free. That left out a condition. The licence for 5.9 and later allows free production use of one node only if it isn't part of "a product or solution offered to third parties", and an app whose clients connect to the broker may well be that. The options:
+
+| | Licence | Fit |
+|---|---|---|
+| **RMQTT 0.24** (recommended) | MIT | Written in Rust. Its guides describe the same token rules this design uses: allowed topics, client id check, disconnect on expiry, and disconnecting a client through its API. Risk: one person has written most of it |
+| EMQX 6.3 LTS | Business Source License | Most proven, supported until September 2029. Needs written confirmation or a paid licence from EMQ |
+| RabbitMQ 4.4 with its MQTT plugin | MPL 2.0 | Large team. Permissions are expressed through queues and scopes, and we found no way to tie a token to a client id |
+
+Nothing in the SDK or the feature code depends on the choice. It changes the broker config, the token's claims and one "disconnect this device" call. Step 2B starts by testing the chosen broker against the rules below, before anything is built on it.
 
 **Tokens.** `POST /api/realtime/token` returns a JWT with a 15-minute life **[call]**, signed with its own secret. It names the user, fixes the MQTT client id to the device id, and lists the allowed topics. The broker denies anything not listed.
 
@@ -95,7 +103,7 @@ scripts/, .github/, .githooks/, AGENTS.md, DESIGN.md
 
 - Apps may only subscribe. All writes go over HTTP, so validation lives in one place. Only the backend publishes.
 - The SDK fetches a new token and reconnects before the old one expires.
-- Signing out a device, or removing someone from a workspace, also disconnects them through EMQX's API. If that call fails, access ends when the token expires, at most 15 minutes later.
+- Signing out a device, or removing someone from a workspace, also disconnects them through the broker's API. If that call fails, access ends when the token expires, at most 15 minutes later.
 
 **Not losing changes.** Broker queues are limited and can drop messages, so MQTT is only the signal and Postgres is the record:
 
@@ -295,7 +303,7 @@ Same flow as Nomi:
 |---|---|
 | `pr-policy`, `no-ai-attribution` | Base branch, backend boundary, attribution |
 | `proto` | `scripts/proto check`: generated code is current, no breaking schema changes |
-| `backend` | fmt, clippy, tests against real Postgres, Redis and EMQX, coverage floor |
+| `backend` | fmt, clippy, tests against real Postgres, Redis and the broker, coverage floor |
 | `sdk` | fmt, clippy, tests |
 | `apps` | Tests, then Android, iOS, and desktop builds on three systems |
 | `web` | Type check, design lint, unit and browser tests, Workers build |
@@ -309,7 +317,7 @@ Each runs only when its files change. Deploy jobs are skipped until their secret
 Each step ends with something that runs, and gets its own plan.
 
 1. **Repo and rules:** layout, hooks, branch scripts, policy workflows, rules and skills. *Done when* a test PR passes and one aimed at `main` fails.
-2. **Backend and broker:** the `proto` script, accounts, workspaces, change log, tokens, `notes`. *Done when* a real EMQX refuses another workspace's topic and an expired token, a write reaches a subscriber, and a command sent twice, or twice at once, runs once.
+2. **Backend and broker,** in two plans. 2A: the `proto` script, server, accounts and workspaces. 2B: broker, change log, commands and `notes`. Together: the `proto` script, accounts, workspaces, change log, tokens, `notes`. *Done when* the real broker refuses another workspace's topic and an expired token, a write reaches a subscriber, and a command sent twice, or twice at once, runs once.
 3. **SDK:** engine, outbox, sync, `notes`. *Done when* notes edited offline by two clients sync against the real backend with no loss or duplicate, and every row of the table in 5.1 has a passing test.
 4. **Apps:** shells, design system, sign-in, `notes`. *Done when* it runs on an Android emulator, an iOS simulator and macOS, with changes crossing between two of them live. Windows and Linux are built in CI only.
 5. **Website:** design system, sign-in, `notes`. *Done when* the visual gate passes at all sizes in both themes.
@@ -318,7 +326,7 @@ Each step ends with something that runs, and gets its own plan.
 
 The generator comes late so its templates copy code that already works.
 
-**Tried first, in step 2 or 3, because a surprise would change the design:** EMQX's JWT rules on the pinned release, and `rumqttc` over TLS using `ring` on iOS and Android. Wire with this Kotlin version is already confirmed, except on Android.
+**Tried first, in step 2 or 3, because a surprise would change the design:** the broker's token rules on the pinned release, and `rumqttc` over TLS using `ring` on iOS and Android. Wire with this Kotlin version is already confirmed, except on Android.
 
 ## 13. Left to the builder
 
