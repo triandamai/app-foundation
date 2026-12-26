@@ -154,12 +154,13 @@ Step 3 is how a device that was offline for months learns about deletions. If th
 
 The pattern stays as in Nomi: **command** in, **event** out, **snapshot** to read.
 
-- `core` defines a `Feature` trait: its name, local migrations, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
+- `core` defines a `Feature` trait: its name, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
 - The FFI passes Protobuf bytes (section 6.1). A new feature never changes the FFI.
 - One SQLite database per account. A command writes locally and queues in the outbox in one transaction, so the screen updates at once and offline works.
 - Records get their id on the device (UUIDv7), so something created offline can be edited before it syncs.
 - **Conflicts [call]:** each record has a version. An update based on an old version is refused; the SDK fetches the server's copy, marks the command failed and emits a conflict event for the UI. Deletes don't check the version; section 5.1 covers them. While a record has unsent edits, incoming changes to it wait. Several offline edits to one record are sent in order, each taking the version the previous one returned.
-- MQTT sits behind a small trait, so tests can use a fake and the client library can be replaced.
+- Records are stored as they are in one table, so a feature needs no local SQL.
+- Tests use the real broker, so MQTT has no trait for fakes. All of it is in one file.
 
 ### 6.1 Wire format: Protobuf, made easy to write by hand
 

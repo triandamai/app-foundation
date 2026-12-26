@@ -4,6 +4,7 @@
 mod database;
 mod mailbox;
 mod people;
+mod served;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +25,7 @@ use uuid::Uuid;
 use database::TestDatabase;
 pub use mailbox::Mailbox;
 pub use people::{Person, new_device};
+pub use served::{Network, Served};
 
 pub const TOKEN_SECRET: &str = "a-secret-that-only-the-tests-use";
 

@@ -39,7 +39,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `proto/` | Messages shared by every side. See [its guide](proto/README.md) | Ready |
 | `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
 | `infra/` | Postgres, Redis, the broker and a test mailbox for development | Ready |
-| `sdk/` | Rust client SDK | Step 3 |
+| `sdk/` | Rust client SDK: works offline and syncs. See its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
 | `apps/` | Compose Multiplatform apps | Step 4 |
 | `web/` | Svelte website | Step 5 |
 
@@ -51,6 +51,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `npm run test:proto` | Tests that script |
 | `docker compose -f infra/compose.yml up -d --wait --build` | Starts what the backend and its tests need |
 | `cd backend && cargo test --workspace` | Tests the backend |
+| `cd sdk && cargo test --workspace` | Tests the SDK against a real backend and broker |
 | `cd backend && cp .env.example .env && cargo run` | Runs the server on port 8090. Emails are at `localhost:8026` |
 | `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |
 | `scripts/pr-base.sh` | Prints the staging branch in use |

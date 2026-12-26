@@ -1,0 +1,154 @@
+//! Calls to the server, and the tokens they need.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use foundation_proto::accounts::{RefreshRequest, Session};
+use foundation_proto::common::ErrorBody;
+use prost::Message;
+use reqwest::{Client, header};
+use rustls::{ClientConfig, RootCertStore};
+use uuid::Uuid;
+
+use crate::{Result, SdkError, SecretStore, now_ms};
+
+const SESSION: &str = "session";
+/// Refreshes this long before the end, so a request doesn't arrive just too late.
+const EARLY_MS: i64 = 60_000;
+
+/// Deprecated in rustls because it has no post-quantum key exchange. The one that does needs CMake
+/// to build for phones.
+#[allow(deprecated)]
+pub fn tls() -> Arc<ClientConfig> {
+    let roots = RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let config = ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
+        .with_safe_default_protocol_versions()
+        .expect("ring supports these versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Arc::new(config)
+}
+
+pub struct Server {
+    http: Client,
+    url: String,
+    secrets: Box<dyn SecretStore>,
+    session: Mutex<Option<Session>>,
+    /// One refresh at a time.
+    refreshing: tokio::sync::Mutex<()>,
+}
+
+fn to_text(session: &Session) -> String {
+    session
+        .encode_to_vec()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn from_text(text: &str) -> Option<Session> {
+    let digits = text.as_bytes().chunks(2).map(|pair| std::str::from_utf8(pair).ok());
+    let bytes: Option<Vec<u8>> = digits.map(|pair| u8::from_str_radix(pair?, 16).ok()).collect();
+    Session::decode(bytes?.as_slice()).ok()
+}
+
+impl Server {
+    pub fn new(url: &str, secrets: Box<dyn SecretStore>) -> Result<Self> {
+        let http = Client::builder()
+            .tls_backend_preconfigured((*tls()).clone())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(40))
+            .build()
+            .map_err(|error| {
+                tracing::error!(%error, "the HTTP client couldn't be made");
+                SdkError::new("internal")
+            })?;
+        let session = secrets.read(SESSION).and_then(|text| from_text(&text));
+        Ok(Self {
+            http,
+            url: url.trim_end_matches('/').into(),
+            secrets,
+            session: Mutex::new(session),
+            refreshing: tokio::sync::Mutex::default(),
+        })
+    }
+
+    pub fn session(&self) -> Option<Session> {
+        self.session.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set_session(&self, session: Option<Session>) {
+        // Stored first: the old refresh token stops working once the new one is out.
+        match &session {
+            Some(session) => self.secrets.write(SESSION, &to_text(session)),
+            None => self.secrets.delete(SESSION),
+        }
+        *self.session.lock().unwrap_or_else(PoisonError::into_inner) = session;
+    }
+
+    /// Calls a method as whoever is signed in. `command_id` stays the same when it's sent again.
+    pub async fn call(&self, path: &str, command_id: Uuid, payload: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(mut session) = self.session() else {
+            return self.send(path, command_id, payload, None).await;
+        };
+        if session.access_expires_at_ms - EARLY_MS < now_ms() {
+            session = self.refresh(&session.access_token).await?;
+        }
+        let answer = self
+            .send(path, command_id, payload.clone(), Some(&session.access_token))
+            .await;
+        match answer {
+            // The device's clock may be wrong, so the token can be too old without us knowing.
+            Err(error) if error.key == "signed_out" => {
+                let session = self.refresh(&session.access_token).await?;
+                self.send(path, command_id, payload, Some(&session.access_token)).await
+            }
+            answer => answer,
+        }
+    }
+
+    /// Swaps the tokens, unless someone else already did. `signed_out` means it's over.
+    async fn refresh(&self, old_access_token: &str) -> Result<Session> {
+        let _turn = self.refreshing.lock().await;
+        let session = self.session().ok_or_else(|| SdkError::new("signed_out"))?;
+        if session.access_token != old_access_token {
+            return Ok(session);
+        }
+        let request = RefreshRequest {
+            refresh_token: session.refresh_token,
+        };
+        let answer = self
+            .send("accounts/Refresh", Uuid::now_v7(), request.encode_to_vec(), None)
+            .await?;
+        let fresh = Session::decode(answer.as_slice())?;
+        self.set_session(Some(fresh.clone()));
+        Ok(fresh)
+    }
+
+    pub async fn send(&self, path: &str, command_id: Uuid, payload: Vec<u8>, token: Option<&str>) -> Result<Vec<u8>> {
+        let mut request = self.http.post(format!("{}/api/{path}", self.url)).body(payload);
+        request = request.header("x-command-id", command_id.to_string());
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        let offline = |error: reqwest::Error| {
+            tracing::info!(error = %error.without_url(), "the server can't be reached");
+            SdkError::offline()
+        };
+        let response = request.send().await.map_err(offline)?;
+        let status = response.status();
+        // Anything else comes from something in between, such as a hotel's sign-in page.
+        let ours = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|kind| kind == "application/x-protobuf");
+        let body = response.bytes().await.map_err(offline)?;
+        match (ours, status.is_success()) {
+            (true, true) => Ok(body.to_vec()),
+            (true, false) => Err(ErrorBody::decode(body)?.into()),
+            (false, _) => Err(SdkError::offline()),
+        }
+    }
+}

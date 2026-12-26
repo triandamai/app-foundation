@@ -2,7 +2,8 @@ use foundation_core::Limiter;
 use foundation_proto::accounts::{
     CodeSent, NewDevice, SendCodeRequest, Session, SignInWithPasswordRequest, SignUpRequest,
 };
-use foundation_proto::workspaces::{ListRequest, WorkspaceList};
+use foundation_proto::accounts::{DeviceList, ListDevicesRequest, SignOutDeviceRequest};
+use foundation_proto::workspaces::*;
 use uuid::Uuid;
 
 use crate::TestApp;
@@ -125,5 +126,101 @@ impl TestApp {
         .fetch_one(&self.db)
         .await
         .expect("a number")
+    }
+}
+
+// For the SDK's tests, which only see the server from outside.
+impl TestApp {
+    /// A workspace of `owner` with `member` in it. Gives its id.
+    pub async fn shared_workspace(&self, owner: &Person, member: &Person) -> String {
+        let create = CreateRequest { name: "Toko".into() };
+        let workspace: Workspace = self
+            .call("workspaces/Create", Some(&owner.access_token), &create)
+            .await
+            .expect("a workspace");
+        let invite = InviteRequest {
+            workspace_id: workspace.id.clone(),
+            email: member.email.clone(),
+            role: Role::Member.into(),
+            language: "en".into(),
+        };
+        let invitation: Invitation = self
+            .call("workspaces/Invite", Some(&owner.access_token), &invite)
+            .await
+            .expect("an invitation");
+        let accept = AcceptInvitationRequest {
+            invitation_id: invitation.id,
+        };
+        let _: Workspace = self
+            .call("workspaces/AcceptInvitation", Some(&member.access_token), &accept)
+            .await
+            .expect("a member");
+        workspace.id
+    }
+
+    pub async fn remove_member(&self, owner: &Person, workspace_id: &str, member: &Person) {
+        let request = RemoveMemberRequest {
+            workspace_id: workspace_id.into(),
+            user_id: member.user_id.clone(),
+        };
+        let _: Done = self
+            .call("workspaces/RemoveMember", Some(&owner.access_token), &request)
+            .await
+            .expect("done");
+    }
+
+    pub async fn sign_out_other_devices(&self, person: &Person) {
+        let token = Some(person.access_token.as_str());
+        let devices: DeviceList = self
+            .call("accounts/ListDevices", token, &ListDevicesRequest {})
+            .await
+            .expect("devices");
+        for device in devices.items.into_iter().filter(|device| !device.current) {
+            let request = SignOutDeviceRequest { id: device.id };
+            let _: foundation_proto::accounts::Done = self
+                .call("accounts/SignOutDevice", token, &request)
+                .await
+                .expect("done");
+        }
+    }
+
+    pub async fn add_notes(&self, workspace_id: &str, count: i32) {
+        sqlx::query(
+            "INSERT INTO notes (id, workspace_id, title)
+             SELECT gen_random_uuid(), $1::uuid, 'Note ' || n FROM generate_series(1, $2) n",
+        )
+        .bind(workspace_id)
+        .bind(count)
+        .execute(&self.db)
+        .await
+        .expect("notes");
+    }
+
+    /// Long enough for the change log and stored answers to be cleaned up.
+    pub async fn months_pass(&self) {
+        for table in ["changes", "commands"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET created_at = created_at - interval '90 days'"
+            )))
+            .execute(&self.db)
+            .await
+            .expect("time to pass");
+        }
+        self.clean_up().await;
+    }
+
+    /// Title, version and whether it is deleted, oldest first.
+    pub async fn notes(&self) -> Vec<(String, i64, bool)> {
+        sqlx::query_as("SELECT title, version, deleted_at IS NOT NULL FROM notes ORDER BY id")
+            .fetch_all(&self.db)
+            .await
+            .expect("notes")
+    }
+
+    pub async fn refresh_tokens(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM refresh_tokens")
+            .fetch_one(&self.db)
+            .await
+            .expect("a number")
     }
 }
