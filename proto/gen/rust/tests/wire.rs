@@ -1,7 +1,9 @@
 //! What the generated Rust code promises: bytes that every language agrees on, and a handler that
 //! can run on several threads.
 
-use foundation_proto::notes::{CreateNote, DeleteNote, Deleted, ListNotes, Note, NoteList, NotesHandler, UpdateNote};
+use foundation_proto::notes::{
+    CreateNote, DeleteNote, Deleted, GetNotes, ListNotes, Note, NoteList, NotesHandler, RestoreNote, UpdateNote,
+};
 use prost::Message;
 
 /// The same request, recorded from the Kotlin and TypeScript encoders.
@@ -17,6 +19,8 @@ fn create() -> CreateNote {
         title: "Beli kopi ☕".into(),
         body: None,
         pinned: true,
+        // Empty, like everything that is empty, isn't sent.
+        workspace_id: String::new(),
     }
 }
 
@@ -46,7 +50,13 @@ impl NotesHandler for Notes {
         Err(Error::NotFound)
     }
     async fn delete(&self, _: &(), request: DeleteNote) -> Result<Deleted, Error> {
-        Ok(Deleted { id: request.id })
+        Ok(Deleted { id: request.id, version: 2 })
+    }
+    async fn restore(&self, _: &(), _: RestoreNote) -> Result<Note, Error> {
+        Err(Error::NotFound)
+    }
+    async fn get(&self, _: &(), _: GetNotes) -> Result<NoteList, Error> {
+        Ok(NoteList::default())
     }
     async fn list(&self, _: &(), _: ListNotes) -> Result<NoteList, Error> {
         Ok(NoteList::default())
@@ -71,5 +81,5 @@ async fn dispatch_tells_unknown_methods_bad_bytes_and_failures_apart() {
     assert_eq!(Notes.dispatch(&(), "Nothing", &[]).await, Ok(None));
     assert_eq!(Notes.dispatch(&(), "Create", &[0xff]).await, Err(Error::Unreadable));
     assert_eq!(Notes.dispatch(&(), "Update", &[]).await, Err(Error::NotFound));
-    assert_eq!(Notes::METHODS, ["Create", "Update", "Delete", "List"]);
+    assert_eq!(Notes::METHODS, ["Create", "Update", "Delete", "Restore", "Get", "List"]);
 }
