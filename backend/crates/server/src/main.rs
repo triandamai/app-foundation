@@ -27,6 +27,10 @@ async fn main() -> anyhow::Result<()> {
     migrate(&db).await.context("the database couldn't be updated")?;
 
     let state = AppState::new(Services::new(&config, db.clone())?, vec![])?;
+    let background = [
+        tokio::spawn(state.deliver()),
+        tokio::spawn(clean_up_hourly(state.clone())),
+    ];
     let listener = TcpListener::bind(("0.0.0.0", config.port))
         .await
         .context("the port is in use")?;
@@ -34,9 +38,18 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, router(state))
         .with_graceful_shutdown(asked_to_stop())
         .await?;
+    background.iter().for_each(|task| task.abort());
     db.close().await;
     tracing::info!("stopped");
     Ok(())
+}
+
+async fn clean_up_hourly(state: AppState) {
+    let mut hour = tokio::time::interval(Duration::from_secs(60 * 60));
+    loop {
+        hour.tick().await;
+        state.clean_up().await;
+    }
 }
 
 fn log_as(environment: Environment) {

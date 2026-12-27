@@ -2,10 +2,12 @@ name: Backend
 
 on:
   pull_request:
-    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'proto/gen/rust/**', 'infra/**', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
   push:
     branches: [main, 'staging/**', 'release/**']
-    paths: ['backend/**', 'proto/gen/rust/**', 'infra/compose.yml', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'proto/gen/rust/**', 'infra/**', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
+  # Also part of every release.
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,7 +32,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - name: Start Postgres, Redis and the test mailbox
+      - name: Start Postgres, Redis, the broker and the test mailbox
         run: docker compose -f ../infra/compose.yml up -d --wait
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings

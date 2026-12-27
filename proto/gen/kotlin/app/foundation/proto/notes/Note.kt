@@ -73,6 +73,14 @@ public class Note(
     schemaIndex = 5,
   )
   public val updated_at_ms: Long = 0L,
+  @field:WireField(
+    tag = 7,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    label = WireField.Label.OMIT_IDENTITY,
+    jsonName = "workspaceId",
+    schemaIndex = 6,
+  )
+  public val workspace_id: String = "",
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<Note, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -91,6 +99,7 @@ public class Note(
     if (pinned != other.pinned) return false
     if (version != other.version) return false
     if (updated_at_ms != other.updated_at_ms) return false
+    if (workspace_id != other.workspace_id) return false
     return true
   }
 
@@ -104,6 +113,7 @@ public class Note(
       result = result * 37 + pinned.hashCode()
       result = result * 37 + version.hashCode()
       result = result * 37 + updated_at_ms.hashCode()
+      result = result * 37 + workspace_id.hashCode()
       super.hashCode = result
     }
     return result
@@ -117,6 +127,7 @@ public class Note(
     result += """pinned=$pinned"""
     result += """version=$version"""
     result += """updated_at_ms=$updated_at_ms"""
+    result += """workspace_id=${sanitize(workspace_id)}"""
     return result.joinToString(prefix = "Note{", separator = ", ", postfix = "}")
   }
 
@@ -127,8 +138,9 @@ public class Note(
     pinned: Boolean = this.pinned,
     version: Long = this.version,
     updated_at_ms: Long = this.updated_at_ms,
+    workspace_id: String = this.workspace_id,
     unknownFields: ByteString = this.unknownFields,
-  ): Note = Note(id, title, body, pinned, version, updated_at_ms, unknownFields)
+  ): Note = Note(id, title, body, pinned, version, updated_at_ms, workspace_id, unknownFields)
 
   public companion object {
     @JvmField
@@ -158,6 +170,9 @@ public class Note(
         if (value.updated_at_ms != 0L) {
           size += ProtoAdapter.INT64.encodedSizeWithTag(6, value.updated_at_ms)
         }
+        if (value.workspace_id != "") {
+          size += ProtoAdapter.STRING.encodedSizeWithTag(7, value.workspace_id)
+        }
         return size
       }
 
@@ -178,11 +193,17 @@ public class Note(
         if (value.updated_at_ms != 0L) {
           ProtoAdapter.INT64.encodeWithTag(writer, 6, value.updated_at_ms)
         }
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 7, value.workspace_id)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: Note) {
         writer.writeBytes(value.unknownFields)
+        if (value.workspace_id != "") {
+          ProtoAdapter.STRING.encodeWithTag(writer, 7, value.workspace_id)
+        }
         if (value.updated_at_ms != 0L) {
           ProtoAdapter.INT64.encodeWithTag(writer, 6, value.updated_at_ms)
         }
@@ -208,6 +229,7 @@ public class Note(
         var pinned: Boolean = false
         var version: Long = 0L
         var updated_at_ms: Long = 0L
+        var workspace_id: String = ""
         val unknownFields = reader.forEachTag { tag ->
           if (reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
             when (tag) {
@@ -224,6 +246,7 @@ public class Note(
             4 -> pinned = ProtoAdapter.BOOL.decode(reader)
             5 -> version = ProtoAdapter.INT64.decode(reader)
             6 -> updated_at_ms = ProtoAdapter.INT64.decode(reader)
+            7 -> workspace_id = ProtoAdapter.STRING.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -234,6 +257,7 @@ public class Note(
           pinned = pinned,
           version = version,
           updated_at_ms = updated_at_ms,
+          workspace_id = workspace_id,
           unknownFields = unknownFields
         )
       }

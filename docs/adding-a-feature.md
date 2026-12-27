@@ -1,6 +1,14 @@
 # Adding a feature
 
-The steps by hand, for the backend. Each client gets its own section when it is built. `workspaces` is a finished example to read alongside.
+The steps by hand. `notes` is a finished example to copy from.
+
+For ordinary records, a script can write a first version of all of this. It is optional, and the result is yours to change:
+
+```bash
+scripts/feature new orders --fields "title:text, total:money, paid:bool, note:text?"
+```
+
+The [add-feature skill](../plugins/foundation/skills/add-feature/SKILL.md) lists its types and options.
 
 ## 1. Describe it
 Create `proto/orders.proto`, by hand or with `scripts/proto new orders`. Then:
@@ -13,7 +21,7 @@ scripts/proto gen orders
 Add `backend/migrations/<time>_orders.sql`. Data that belongs to a workspace has a `workspace_id` that refers to `workspaces`.
 
 ## 3. Test it
-Create `backend/features/orders/` with a `Cargo.toml` like the one in `features/workspaces`, and write `tests/orders.rs` first:
+Create `backend/features/orders/` with a `Cargo.toml` like the one in `features/notes`, and write `tests/orders.rs` first:
 
 ```rust
 let app = app().await;
@@ -30,12 +38,20 @@ impl OrdersHandler for Orders {
     type Error = AppError;
 
     async fn create(&self, ctx: &RequestContext, request: CreateOrder) -> Result<Order, AppError> {
-        let me = ctx.user()?;
-        require_member(&self.db, me.user_id, parse_id(&request.workspace_id)?, Role::Member).await?;
-        …
+        let me = ctx.user()?.user_id;
+        let workspace_id = parse_id(&request.workspace_id)?;
+        once(&self.db, ctx, async |tx| {
+            require_member(&mut *tx, me, workspace_id, Role::Member).await?;
+            let row = repo::insert(&mut *tx, …).await?;
+            changes::record(tx, Change { workspace_id, feature: "orders", entity_id: row.id, version: row.version, deleted: false }).await?;
+            Ok(order(row))
+        })
+        .await
     }
 }
 ```
+
+`once` makes the command safe to send twice. `changes::record` tells everyone's devices. The [realtime skill](../plugins/foundation/skills/realtime/SKILL.md) explains both.
 
 `src/lib.rs` says what the feature is called, which makes it reachable at `/api/orders/{Method}`:
 
@@ -59,3 +75,30 @@ impl Feature for Orders {
 
 ## 6. Check it
 The commands are in the [backend skill](../plugins/foundation/skills/backend-rust/SKILL.md).
+
+## 7. Let the apps use it offline
+Create `sdk/features/orders/`, modelled on `sdk/features/notes`, and add it to `sdk/Cargo.toml`, `sdk/crates/sdk/Cargo.toml` and the list in `sdk/crates/sdk/src/lib.rs`. The [client SDK skill](../plugins/foundation/skills/client-sdk/SKILL.md) explains the parts.
+
+Skip this step for a feature that only makes sense online. The apps can call it anyway, and get `offline` without a connection.
+
+## 8. Show it in the apps
+Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts.
+
+```kotlin
+class OrdersModel(private val driver: Driver, workspace: CurrentWorkspace) : ViewModel()
+```
+
+Add the typed client to `Driver.kt`, the module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`, the model to `Parts.kt`, and the screen to `Routes.kt` and `App.kt`.
+
+## 9. Show it on the website
+Create `web/src/lib/features/orders/` and `web/src/routes/(app)/orders/`, modelled on the ones for `notes`. The [Svelte skill](../plugins/foundation/skills/svelte-ui/SKILL.md) explains the parts.
+
+```ts
+export const load: PageLoad = async ({ fetch, parent, depends }) => {
+	depends('live:changes');
+	const { workspace } = await parent();
+	return { orders: await maybe(reads(Orders, fetch).list({ workspaceId: workspace.id })) };
+};
+```
+
+Add the service to `web/src/lib/api/services.ts`, the texts to both files in `web/src/lib/i18n`, and the place to `web/src/routes/(app)/+layout.svelte`.

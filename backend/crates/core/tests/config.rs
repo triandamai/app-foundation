@@ -5,6 +5,11 @@ const COMPLETE: &[(&str, &str)] = &[
     ("DATABASE_URL", "postgres://db/app"),
     ("REDIS_URL", "redis://cache"),
     ("TOKEN_SECRET", "0123456789abcdef0123456789abcdef"),
+    ("BROKER_URL", "mqtts://broker.example.com"),
+    ("BROKER_WEB_URL", "wss://broker.example.com/mqtt"),
+    ("BROKER_API_URL", "http://broker:6060"),
+    ("BROKER_API_TOKEN", "fedcba9876543210fedcba9876543210"),
+    ("BROKER_TOKEN_SECRET", "abcdef0123456789abcdef0123456789"),
     ("SMTP_HOST", "smtp.example.com"),
     ("MAIL_FROM", "App <hello@example.com>"),
 ];
@@ -65,7 +70,39 @@ fn values_that_make_no_sense_are_refused() {
 #[test]
 fn secrets_are_left_out_of_debug_output() {
     let shown = format!("{:?}", load(&[("SMTP_PASSWORD", "mail-secret")]).unwrap());
-    for secret in ["0123456789abcdef", "mail-secret", "postgres://"] {
+    for secret in ["0123456789abcdef", "fedcba98", "mail-secret", "postgres://"] {
         assert!(!shown.contains(secret), "{shown}");
     }
+}
+
+#[test]
+fn the_broker_needs_its_own_secret_and_sensible_addresses() {
+    let same = load(&[("BROKER_TOKEN_SECRET", "0123456789abcdef0123456789abcdef")]).unwrap_err();
+    assert!(same.contains("must differ"), "{same}");
+    for name in ["BROKER_URL", "BROKER_WEB_URL", "BROKER_API_URL"] {
+        assert!(load(&[(name, "broker.example.com")]).unwrap_err().contains(name));
+    }
+}
+
+#[test]
+fn google_is_off_without_keys_and_complete_with_them() {
+    assert!(load(&[]).unwrap().google.is_none());
+    let keys = [("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "a-google-secret")];
+    assert!(load(&keys[..1]).unwrap_err().contains("GOOGLE_CLIENT_SECRET"));
+    assert!(load(&keys).unwrap_err().contains("WEBSITE_URL"));
+
+    let with = |more: &[(&'static str, &'static str)]| load(&[&keys[..], more].concat());
+    let google = with(&[("WEBSITE_URL", "https://example.com/")])
+        .unwrap()
+        .google
+        .unwrap();
+    assert_eq!(google.website_url, "https://example.com");
+    assert!(google.token_url.starts_with("https://oauth2.googleapis.com/"));
+    assert!(with(&[("WEBSITE_URL", "http://example.com")]).is_err());
+    // Whoever answers there says who someone is.
+    let elsewhere = with(&[
+        ("WEBSITE_URL", "https://example.com"),
+        ("GOOGLE_TOKEN_URL", "https://evil.example"),
+    ]);
+    assert!(elsewhere.unwrap_err().contains("GOOGLE_TOKEN_URL"));
 }

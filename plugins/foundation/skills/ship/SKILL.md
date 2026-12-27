@@ -33,8 +33,8 @@ Read the failing log, find the cause and fix it there. Never skip a test, loosen
 | New staging branch | `scripts/cut-staging.sh`, or with a version such as `0.2.0` | `staging/X.Y.Z` on origin |
 | Try it | Tag `vX.Y.Z-stagingN` on the staging branch | Deploys to staging |
 | Release | Merge the staging branch into `main` with a pull request, then tag `vX.Y.Z` | Deploys to production |
-| Apps | Tag `apps-vX.Y.Z` | Builds the store and desktop versions |
+| Apps | Tag `apps-vX.Y.Z` | Builds the apps and attaches them to a GitHub release |
 
 - `staging/*` and `release/*` can be created but not pushed to afterwards. They change only through pull requests.
 - Tags deploy. Show the owner the exact tag and commit, and wait for a yes before pushing one.
-- Until the deploy workflows exist, a tag does nothing. Check `.github/workflows/` before promising a deploy.
+- What has no secrets yet is skipped without failing. Read the notes on the run before saying something is live. `docs/deploying.md` lists the secrets.

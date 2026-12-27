@@ -168,6 +168,19 @@ describe('proto', { concurrency: 4 }, () => {
     assert.equal(box.read('gen/rust/src/notes.rs'), before);
   });
 
+  test('errors name the file you wrote, and explain names that clash', async (t) => {
+    const box = sandbox(t);
+    box.edit('notes.proto', 'string title = 2;', 'strin title = 2;');
+    const typo = await box.proto('gen');
+    assert.match(typo.out, /^notes\.proto:\d+:/m);
+    assert.doesNotMatch(typo.out, /schemas/);
+    box.edit('notes.proto', 'strin title = 2;', 'string title = 2;');
+    box.edit('notes.proto', 'rpc Delete(DeleteNote)', 'rpc DeleteNote(DeleteNote)');
+    const clash = await box.proto('gen');
+    assert.equal(clash.code, 1);
+    assert.match(clash.out, /method and a message.*same name/i);
+  });
+
   test('things the generator does not support are refused by name', async (t) => {
     const box = sandbox(t);
     const original = box.read('notes.proto');

@@ -29,13 +29,38 @@ pub struct Smtp {
 }
 
 #[derive(Clone)]
+pub struct Broker {
+    /// For apps, `mqtt://` or `mqtts://`.
+    pub url: String,
+    /// For browsers, `ws://` or `wss://`.
+    pub web_url: String,
+    /// Only this server may reach it.
+    pub api_url: String,
+    pub api_token: String,
+    pub token_secret: String,
+}
+
+/// Signing in with Google. Left out when there are no keys for it.
+#[derive(Clone)]
+pub struct Google {
+    pub client_id: String,
+    pub client_secret: String,
+    /// Google sends people back to `/google/callback` there.
+    pub website_url: String,
+    pub auth_url: String,
+    pub token_url: String,
+}
+
+#[derive(Clone)]
 pub struct Config {
     pub environment: Environment,
     pub port: u16,
     pub database_url: String,
     pub redis_url: String,
     pub token_secret: String,
+    pub broker: Broker,
     pub smtp: Option<Smtp>,
+    pub google: Option<Google>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -65,13 +90,21 @@ impl Config {
         let port = settings.port("PORT", 8080);
         let database_url = settings.required("DATABASE_URL");
         let redis_url = settings.required("REDIS_URL");
-        let token_secret = settings.required("TOKEN_SECRET");
-        if !token_secret.is_empty() && token_secret.len() < SHORTEST_SECRET {
+        let token_secret = settings.secret("TOKEN_SECRET");
+        let broker = Broker {
+            url: settings.address("BROKER_URL", &["mqtt://", "mqtts://"]),
+            web_url: settings.address("BROKER_WEB_URL", &["ws://", "wss://"]),
+            api_url: settings.address("BROKER_API_URL", &["http://"]),
+            api_token: settings.secret("BROKER_API_TOKEN"),
+            token_secret: settings.secret("BROKER_TOKEN_SECRET"),
+        };
+        if !token_secret.is_empty() && token_secret == broker.token_secret {
             settings
                 .problems
-                .push(format!("TOKEN_SECRET needs at least {SHORTEST_SECRET} characters"));
+                .push("BROKER_TOKEN_SECRET must differ from TOKEN_SECRET".into());
         }
         let smtp = settings.smtp(environment);
+        let google = settings.google(environment);
         if !settings.problems.is_empty() {
             return Err(ConfigError(settings.problems));
         }
@@ -81,7 +114,9 @@ impl Config {
             database_url,
             redis_url,
             token_secret,
+            broker,
             smtp,
+            google,
         })
     }
 }
@@ -93,6 +128,7 @@ impl fmt::Debug for Config {
             .field("environment", &self.environment)
             .field("port", &self.port)
             .field("smtp_host", &self.smtp.as_ref().map(|smtp| &smtp.host))
+            .field("google", &self.google.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -114,6 +150,24 @@ impl Settings<'_> {
             self.problems.push(format!("{name} is missing"));
             String::new()
         })
+    }
+
+    fn secret(&mut self, name: &str) -> String {
+        let secret = self.required(name);
+        if !secret.is_empty() && secret.len() < SHORTEST_SECRET {
+            self.problems
+                .push(format!("{name} needs at least {SHORTEST_SECRET} characters"));
+        }
+        secret
+    }
+
+    fn address(&mut self, name: &str, starts: &[&str]) -> String {
+        let address = self.required(name);
+        if !address.is_empty() && !starts.iter().any(|start| address.starts_with(start)) {
+            self.problems
+                .push(format!("{name} must start with {}", starts.join(" or ")));
+        }
+        address
     }
 
     fn port(&mut self, name: &str, default: u16) -> u16 {
@@ -165,6 +219,32 @@ impl Settings<'_> {
             username: self.optional("SMTP_USERNAME"),
             password: self.optional("SMTP_PASSWORD"),
             from: self.required("MAIL_FROM"),
+        })
+    }
+    fn google(&mut self, environment: Environment) -> Option<Google> {
+        if self.optional("GOOGLE_CLIENT_ID").is_none() && self.optional("GOOGLE_CLIENT_SECRET").is_none() {
+            return None;
+        }
+        let safe: &[&str] = match environment {
+            Environment::Production => &["https://"],
+            Environment::Development => &["https://", "http://localhost"],
+        };
+        let mut page = |name: &str, usual: &str| match (self.optional(name), environment) {
+            (Some(address), Environment::Development) => address,
+            (Some(_), Environment::Production) => {
+                self.problems.push(format!("{name} is for development only"));
+                usual.to_owned()
+            }
+            (None, _) => usual.to_owned(),
+        };
+        let auth_url = page("GOOGLE_AUTH_URL", "https://accounts.google.com/o/oauth2/v2/auth");
+        let token_url = page("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token");
+        Some(Google {
+            client_id: self.required("GOOGLE_CLIENT_ID"),
+            client_secret: self.required("GOOGLE_CLIENT_SECRET"),
+            website_url: self.address("WEBSITE_URL", safe).trim_end_matches('/').to_owned(),
+            auth_url,
+            token_url,
         })
     }
 }

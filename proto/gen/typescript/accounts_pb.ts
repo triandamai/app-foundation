@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file accounts.proto.
  */
 export const file_accounts: GenFile = /*@__PURE__*/
-  fileDesc("Cg5hY2NvdW50cy5wcm90bxIWZm91bmRhdGlvbi5hY2NvdW50cy52MSJFCgRVc2VyEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEgwKBG5hbWUYAyABKAkSFAoMaGFzX3Bhc3N3b3JkGAQgASgIIisKCU5ld0RldmljZRIMCgRuYW1lGAEgASgJEhAKCHBsYXRmb3JtGAIgASgJIpMBCgdTZXNzaW9uEhQKDGFjY2Vzc190b2tlbhgBIAEoCRIVCg1yZWZyZXNoX3Rva2VuGAIgASgJEioKBHVzZXIYAyABKAsyHC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlVzZXISEQoJZGV2aWNlX2lkGAQgASgJEhwKFGFjY2Vzc19leHBpcmVzX2F0X21zGAUgASgDIjIKD1NlbmRDb2RlUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCSJECghDb2RlU2VudBIaChJleHBpcmVzX2luX3NlY29uZHMYASABKAUSHAoUbmV4dF9jb2RlX2luX3NlY29uZHMYAiABKAUikQEKDVNpZ25VcFJlcXVlc3QSDQoFZW1haWwYASABKAkSDAoEY29kZRgCIAEoCRIMCgRuYW1lGAMgASgJEhUKCHBhc3N3b3JkGAQgASgJSACIAQESMQoGZGV2aWNlGAUgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2VCCwoJX3Bhc3N3b3JkImcKFVNpZ25JbldpdGhDb2RlUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIMCgRjb2RlGAIgASgJEjEKBmRldmljZRgDIAEoCzIhLmZvdW5kYXRpb24uYWNjb3VudHMudjEuTmV3RGV2aWNlIm8KGVNpZ25JbldpdGhQYXNzd29yZFJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSMQoGZGV2aWNlGAMgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2UifAoUUmVzZXRQYXNzd29yZFJlcXVlc3QSDQoFZW1haWwYASABKAkSDAoEY29kZRgCIAEoCRIUCgxuZXdfcGFzc3dvcmQYAyABKAkSMQoGZGV2aWNlGAQgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2UiJwoOUmVmcmVzaFJlcXVlc3QSFQoNcmVmcmVzaF90b2tlbhgBIAEoCSIQCg5TaWduT3V0UmVxdWVzdCILCglNZVJlcXVlc3QiLQoPVXBkYXRlTWVSZXF1ZXN0EhEKBG5hbWUYASABKAlIAIgBAUIHCgVfbmFtZSIUChJMaXN0RGV2aWNlc1JlcXVlc3QiXgoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcGxhdGZvcm0YAyABKAkSFwoPbGFzdF9zZWVuX2F0X21zGAQgASgDEg8KB2N1cnJlbnQYBSABKAgiOwoKRGV2aWNlTGlzdBItCgVpdGVtcxgBIAMoCzIeLmZvdW5kYXRpb24uYWNjb3VudHMudjEuRGV2aWNlIiIKFFNpZ25PdXREZXZpY2VSZXF1ZXN0EgoKAmlkGAEgASgJIgYKBERvbmUy2gcKCEFjY291bnRzElUKCFNlbmRDb2RlEicuZm91bmRhdGlvbi5hY2NvdW50cy52MS5TZW5kQ29kZVJlcXVlc3QaIC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLkNvZGVTZW50ElAKBlNpZ25VcBIlLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2lnblVwUmVxdWVzdBofLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2Vzc2lvbhJgCg5TaWduSW5XaXRoQ29kZRItLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2lnbkluV2l0aENvZGVSZXF1ZXN0Gh8uZm91bmRhdGlvbi5hY2NvdW50cy52MS5TZXNzaW9uEmgKElNpZ25JbldpdGhQYXNzd29yZBIxLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2lnbkluV2l0aFBhc3N3b3JkUmVxdWVzdBofLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2Vzc2lvbhJeCg1SZXNldFBhc3N3b3JkEiwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBofLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2Vzc2lvbhJSCgdSZWZyZXNoEiYuZm91bmRhdGlvbi5hY2NvdW50cy52MS5SZWZyZXNoUmVxdWVzdBofLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2Vzc2lvbhJPCgdTaWduT3V0EiYuZm91bmRhdGlvbi5hY2NvdW50cy52MS5TaWduT3V0UmVxdWVzdBocLmZvdW5kYXRpb24uYWNjb3VudHMudjEuRG9uZRJFCgJNZRIhLmZvdW5kYXRpb24uYWNjb3VudHMudjEuTWVSZXF1ZXN0GhwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5Vc2VyElEKCFVwZGF0ZU1lEicuZm91bmRhdGlvbi5hY2NvdW50cy52MS5VcGRhdGVNZVJlcXVlc3QaHC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlVzZXISXQoLTGlzdERldmljZXMSKi5mb3VuZGF0aW9uLmFjY291bnRzLnYxLkxpc3REZXZpY2VzUmVxdWVzdBoiLmZvdW5kYXRpb24uYWNjb3VudHMudjEuRGV2aWNlTGlzdBJbCg1TaWduT3V0RGV2aWNlEiwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5TaWduT3V0RGV2aWNlUmVxdWVzdBocLmZvdW5kYXRpb24uYWNjb3VudHMudjEuRG9uZUIfCh1hcHAuZm91bmRhdGlvbi5wcm90by5hY2NvdW50c2IGcHJvdG8z");
+  fileDesc("Cg5hY2NvdW50cy5wcm90bxIWZm91bmRhdGlvbi5hY2NvdW50cy52MSJFCgRVc2VyEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEgwKBG5hbWUYAyABKAkSFAoMaGFzX3Bhc3N3b3JkGAQgASgIIisKCU5ld0RldmljZRIMCgRuYW1lGAEgASgJEhAKCHBsYXRmb3JtGAIgASgJIpMBCgdTZXNzaW9uEhQKDGFjY2Vzc190b2tlbhgBIAEoCRIVCg1yZWZyZXNoX3Rva2VuGAIgASgJEioKBHVzZXIYAyABKAsyHC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlVzZXISEQoJZGV2aWNlX2lkGAQgASgJEhwKFGFjY2Vzc19leHBpcmVzX2F0X21zGAUgASgDIjIKD1NlbmRDb2RlUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCSJECghDb2RlU2VudBIaChJleHBpcmVzX2luX3NlY29uZHMYASABKAUSHAoUbmV4dF9jb2RlX2luX3NlY29uZHMYAiABKAUikQEKDVNpZ25VcFJlcXVlc3QSDQoFZW1haWwYASABKAkSDAoEY29kZRgCIAEoCRIMCgRuYW1lGAMgASgJEhUKCHBhc3N3b3JkGAQgASgJSACIAQESMQoGZGV2aWNlGAUgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2VCCwoJX3Bhc3N3b3JkImcKFVNpZ25JbldpdGhDb2RlUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIMCgRjb2RlGAIgASgJEjEKBmRldmljZRgDIAEoCzIhLmZvdW5kYXRpb24uYWNjb3VudHMudjEuTmV3RGV2aWNlIm8KGVNpZ25JbldpdGhQYXNzd29yZFJlcXVlc3QSDQoFZW1haWwYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSMQoGZGV2aWNlGAMgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2UifAoUUmVzZXRQYXNzd29yZFJlcXVlc3QSDQoFZW1haWwYASABKAkSDAoEY29kZRgCIAEoCRIUCgxuZXdfcGFzc3dvcmQYAyABKAkSMQoGZGV2aWNlGAQgASgLMiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5OZXdEZXZpY2UiEAoOT3B0aW9uc1JlcXVlc3QiJAoNU2lnbkluT3B0aW9ucxITCgtnb29nbGVfcGFnZRgBIAEoCSI7ChJTdGFydEdvb2dsZVJlcXVlc3QSDQoFc3RhdGUYASABKAkSFgoOY29kZV9jaGFsbGVuZ2UYAiABKAkiGQoKR29vZ2xlUGFnZRILCgN1cmwYASABKAkiVwoUQ29uZmlybUdvb2dsZVJlcXVlc3QSEwoLZ29vZ2xlX2NvZGUYASABKAkSFwoPZ29vZ2xlX3ZlcmlmaWVyGAIgASgJEhEKCWNoYWxsZW5nZRgDIAEoCSIfCg9Hb29nbGVDb25maXJtZWQSDAoEY29kZRgBIAEoCSJsChdTaWduSW5XaXRoR29vZ2xlUmVxdWVzdBIMCgRjb2RlGAEgASgJEhAKCHZlcmlmaWVyGAIgASgJEjEKBmRldmljZRgDIAEoCzIhLmZvdW5kYXRpb24uYWNjb3VudHMudjEuTmV3RGV2aWNlIicKDlJlZnJlc2hSZXF1ZXN0EhUKDXJlZnJlc2hfdG9rZW4YASABKAkiEAoOU2lnbk91dFJlcXVlc3QiCwoJTWVSZXF1ZXN0Ii0KD1VwZGF0ZU1lUmVxdWVzdBIRCgRuYW1lGAEgASgJSACIAQFCBwoFX25hbWUiFAoSTGlzdERldmljZXNSZXF1ZXN0Il4KBkRldmljZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHBsYXRmb3JtGAMgASgJEhcKD2xhc3Rfc2Vlbl9hdF9tcxgEIAEoAxIPCgdjdXJyZW50GAUgASgIIjsKCkRldmljZUxpc3QSLQoFaXRlbXMYASADKAsyHi5mb3VuZGF0aW9uLmFjY291bnRzLnYxLkRldmljZSIiChRTaWduT3V0RGV2aWNlUmVxdWVzdBIKCgJpZBgBIAEoCSIGCgREb25lMuEKCghBY2NvdW50cxJVCghTZW5kQ29kZRInLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2VuZENvZGVSZXF1ZXN0GiAuZm91bmRhdGlvbi5hY2NvdW50cy52MS5Db2RlU2VudBJQCgZTaWduVXASJS5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25VcFJlcXVlc3QaHy5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNlc3Npb24SYAoOU2lnbkluV2l0aENvZGUSLS5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25JbldpdGhDb2RlUmVxdWVzdBofLmZvdW5kYXRpb24uYWNjb3VudHMudjEuU2Vzc2lvbhJoChJTaWduSW5XaXRoUGFzc3dvcmQSMS5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25JbldpdGhQYXNzd29yZFJlcXVlc3QaHy5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNlc3Npb24SXgoNUmVzZXRQYXNzd29yZBIsLmZvdW5kYXRpb24uYWNjb3VudHMudjEuUmVzZXRQYXNzd29yZFJlcXVlc3QaHy5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNlc3Npb24SWAoHT3B0aW9ucxImLmZvdW5kYXRpb24uYWNjb3VudHMudjEuT3B0aW9uc1JlcXVlc3QaJS5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25Jbk9wdGlvbnMSXQoLU3RhcnRHb29nbGUSKi5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlN0YXJ0R29vZ2xlUmVxdWVzdBoiLmZvdW5kYXRpb24uYWNjb3VudHMudjEuR29vZ2xlUGFnZRJmCg1Db25maXJtR29vZ2xlEiwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5Db25maXJtR29vZ2xlUmVxdWVzdBonLmZvdW5kYXRpb24uYWNjb3VudHMudjEuR29vZ2xlQ29uZmlybWVkEmQKEFNpZ25JbldpdGhHb29nbGUSLy5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25JbldpdGhHb29nbGVSZXF1ZXN0Gh8uZm91bmRhdGlvbi5hY2NvdW50cy52MS5TZXNzaW9uElIKB1JlZnJlc2gSJi5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlJlZnJlc2hSZXF1ZXN0Gh8uZm91bmRhdGlvbi5hY2NvdW50cy52MS5TZXNzaW9uEk8KB1NpZ25PdXQSJi5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25PdXRSZXF1ZXN0GhwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5Eb25lEkUKAk1lEiEuZm91bmRhdGlvbi5hY2NvdW50cy52MS5NZVJlcXVlc3QaHC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlVzZXISUQoIVXBkYXRlTWUSJy5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlVwZGF0ZU1lUmVxdWVzdBocLmZvdW5kYXRpb24uYWNjb3VudHMudjEuVXNlchJdCgtMaXN0RGV2aWNlcxIqLmZvdW5kYXRpb24uYWNjb3VudHMudjEuTGlzdERldmljZXNSZXF1ZXN0GiIuZm91bmRhdGlvbi5hY2NvdW50cy52MS5EZXZpY2VMaXN0ElsKDVNpZ25PdXREZXZpY2USLC5mb3VuZGF0aW9uLmFjY291bnRzLnYxLlNpZ25PdXREZXZpY2VSZXF1ZXN0GhwuZm91bmRhdGlvbi5hY2NvdW50cy52MS5Eb25lQh8KHWFwcC5mb3VuZGF0aW9uLnByb3RvLmFjY291bnRzYgZwcm90bzM");
 
 /**
  * @generated from message foundation.accounts.v1.User
@@ -287,6 +287,156 @@ export const ResetPasswordRequestSchema: GenMessage<ResetPasswordRequest> = /*@_
   messageDesc(file_accounts, 8);
 
 /**
+ * @generated from message foundation.accounts.v1.OptionsRequest
+ */
+export type OptionsRequest = Message<"foundation.accounts.v1.OptionsRequest"> & {
+};
+
+/**
+ * Describes the message foundation.accounts.v1.OptionsRequest.
+ * Use `create(OptionsRequestSchema)` to create a new message.
+ */
+export const OptionsRequestSchema: GenMessage<OptionsRequest> = /*@__PURE__*/
+  messageDesc(file_accounts, 9);
+
+/**
+ * @generated from message foundation.accounts.v1.SignInOptions
+ */
+export type SignInOptions = Message<"foundation.accounts.v1.SignInOptions"> & {
+  /**
+   * The website's page that starts signing in with Google. Empty when the server isn't set up for it.
+   *
+   * @generated from field: string google_page = 1;
+   */
+  googlePage: string;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.SignInOptions.
+ * Use `create(SignInOptionsSchema)` to create a new message.
+ */
+export const SignInOptionsSchema: GenMessage<SignInOptions> = /*@__PURE__*/
+  messageDesc(file_accounts, 10);
+
+/**
+ * The website keeps the state and the verifier of this challenge in a cookie.
+ *
+ * @generated from message foundation.accounts.v1.StartGoogleRequest
+ */
+export type StartGoogleRequest = Message<"foundation.accounts.v1.StartGoogleRequest"> & {
+  /**
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string code_challenge = 2;
+   */
+  codeChallenge: string;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.StartGoogleRequest.
+ * Use `create(StartGoogleRequestSchema)` to create a new message.
+ */
+export const StartGoogleRequestSchema: GenMessage<StartGoogleRequest> = /*@__PURE__*/
+  messageDesc(file_accounts, 11);
+
+/**
+ * @generated from message foundation.accounts.v1.GooglePage
+ */
+export type GooglePage = Message<"foundation.accounts.v1.GooglePage"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.GooglePage.
+ * Use `create(GooglePageSchema)` to create a new message.
+ */
+export const GooglePageSchema: GenMessage<GooglePage> = /*@__PURE__*/
+  messageDesc(file_accounts, 12);
+
+/**
+ * @generated from message foundation.accounts.v1.ConfirmGoogleRequest
+ */
+export type ConfirmGoogleRequest = Message<"foundation.accounts.v1.ConfirmGoogleRequest"> & {
+  /**
+   * From Google, with the verifier that belongs to the challenge in StartGoogle.
+   *
+   * @generated from field: string google_code = 1;
+   */
+  googleCode: string;
+
+  /**
+   * @generated from field: string google_verifier = 2;
+   */
+  googleVerifier: string;
+
+  /**
+   * Of the device that is signing in: base64url(SHA-256(verifier)).
+   *
+   * @generated from field: string challenge = 3;
+   */
+  challenge: string;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.ConfirmGoogleRequest.
+ * Use `create(ConfirmGoogleRequestSchema)` to create a new message.
+ */
+export const ConfirmGoogleRequestSchema: GenMessage<ConfirmGoogleRequest> = /*@__PURE__*/
+  messageDesc(file_accounts, 13);
+
+/**
+ * Works once, for two minutes, and only with the verifier that never left the device.
+ *
+ * @generated from message foundation.accounts.v1.GoogleConfirmed
+ */
+export type GoogleConfirmed = Message<"foundation.accounts.v1.GoogleConfirmed"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.GoogleConfirmed.
+ * Use `create(GoogleConfirmedSchema)` to create a new message.
+ */
+export const GoogleConfirmedSchema: GenMessage<GoogleConfirmed> = /*@__PURE__*/
+  messageDesc(file_accounts, 14);
+
+/**
+ * @generated from message foundation.accounts.v1.SignInWithGoogleRequest
+ */
+export type SignInWithGoogleRequest = Message<"foundation.accounts.v1.SignInWithGoogleRequest"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string verifier = 2;
+   */
+  verifier: string;
+
+  /**
+   * @generated from field: foundation.accounts.v1.NewDevice device = 3;
+   */
+  device?: NewDevice | undefined;
+};
+
+/**
+ * Describes the message foundation.accounts.v1.SignInWithGoogleRequest.
+ * Use `create(SignInWithGoogleRequestSchema)` to create a new message.
+ */
+export const SignInWithGoogleRequestSchema: GenMessage<SignInWithGoogleRequest> = /*@__PURE__*/
+  messageDesc(file_accounts, 15);
+
+/**
  * @generated from message foundation.accounts.v1.RefreshRequest
  */
 export type RefreshRequest = Message<"foundation.accounts.v1.RefreshRequest"> & {
@@ -301,7 +451,7 @@ export type RefreshRequest = Message<"foundation.accounts.v1.RefreshRequest"> & 
  * Use `create(RefreshRequestSchema)` to create a new message.
  */
 export const RefreshRequestSchema: GenMessage<RefreshRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 9);
+  messageDesc(file_accounts, 16);
 
 /**
  * @generated from message foundation.accounts.v1.SignOutRequest
@@ -314,7 +464,7 @@ export type SignOutRequest = Message<"foundation.accounts.v1.SignOutRequest"> & 
  * Use `create(SignOutRequestSchema)` to create a new message.
  */
 export const SignOutRequestSchema: GenMessage<SignOutRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 10);
+  messageDesc(file_accounts, 17);
 
 /**
  * @generated from message foundation.accounts.v1.MeRequest
@@ -327,7 +477,7 @@ export type MeRequest = Message<"foundation.accounts.v1.MeRequest"> & {
  * Use `create(MeRequestSchema)` to create a new message.
  */
 export const MeRequestSchema: GenMessage<MeRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 11);
+  messageDesc(file_accounts, 18);
 
 /**
  * @generated from message foundation.accounts.v1.UpdateMeRequest
@@ -344,7 +494,7 @@ export type UpdateMeRequest = Message<"foundation.accounts.v1.UpdateMeRequest"> 
  * Use `create(UpdateMeRequestSchema)` to create a new message.
  */
 export const UpdateMeRequestSchema: GenMessage<UpdateMeRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 12);
+  messageDesc(file_accounts, 19);
 
 /**
  * @generated from message foundation.accounts.v1.ListDevicesRequest
@@ -357,7 +507,7 @@ export type ListDevicesRequest = Message<"foundation.accounts.v1.ListDevicesRequ
  * Use `create(ListDevicesRequestSchema)` to create a new message.
  */
 export const ListDevicesRequestSchema: GenMessage<ListDevicesRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 13);
+  messageDesc(file_accounts, 20);
 
 /**
  * @generated from message foundation.accounts.v1.Device
@@ -394,7 +544,7 @@ export type Device = Message<"foundation.accounts.v1.Device"> & {
  * Use `create(DeviceSchema)` to create a new message.
  */
 export const DeviceSchema: GenMessage<Device> = /*@__PURE__*/
-  messageDesc(file_accounts, 14);
+  messageDesc(file_accounts, 21);
 
 /**
  * @generated from message foundation.accounts.v1.DeviceList
@@ -411,7 +561,7 @@ export type DeviceList = Message<"foundation.accounts.v1.DeviceList"> & {
  * Use `create(DeviceListSchema)` to create a new message.
  */
 export const DeviceListSchema: GenMessage<DeviceList> = /*@__PURE__*/
-  messageDesc(file_accounts, 15);
+  messageDesc(file_accounts, 22);
 
 /**
  * @generated from message foundation.accounts.v1.SignOutDeviceRequest
@@ -428,7 +578,7 @@ export type SignOutDeviceRequest = Message<"foundation.accounts.v1.SignOutDevice
  * Use `create(SignOutDeviceRequestSchema)` to create a new message.
  */
 export const SignOutDeviceRequestSchema: GenMessage<SignOutDeviceRequest> = /*@__PURE__*/
-  messageDesc(file_accounts, 16);
+  messageDesc(file_accounts, 23);
 
 /**
  * @generated from message foundation.accounts.v1.Done
@@ -441,7 +591,7 @@ export type Done = Message<"foundation.accounts.v1.Done"> & {
  * Use `create(DoneSchema)` to create a new message.
  */
 export const DoneSchema: GenMessage<Done> = /*@__PURE__*/
-  messageDesc(file_accounts, 17);
+  messageDesc(file_accounts, 24);
 
 /**
  * @generated from service foundation.accounts.v1.Accounts
@@ -487,6 +637,40 @@ export const Accounts: GenService<{
   resetPassword: {
     methodKind: "unary";
     input: typeof ResetPasswordRequestSchema;
+    output: typeof SessionSchema;
+  },
+  /**
+   * @generated from rpc foundation.accounts.v1.Accounts.Options
+   */
+  options: {
+    methodKind: "unary";
+    input: typeof OptionsRequestSchema;
+    output: typeof SignInOptionsSchema;
+  },
+  /**
+   * Signing in with Google, in three steps: Google's page, who it was, and a session for the device.
+   *
+   * @generated from rpc foundation.accounts.v1.Accounts.StartGoogle
+   */
+  startGoogle: {
+    methodKind: "unary";
+    input: typeof StartGoogleRequestSchema;
+    output: typeof GooglePageSchema;
+  },
+  /**
+   * @generated from rpc foundation.accounts.v1.Accounts.ConfirmGoogle
+   */
+  confirmGoogle: {
+    methodKind: "unary";
+    input: typeof ConfirmGoogleRequestSchema;
+    output: typeof GoogleConfirmedSchema;
+  },
+  /**
+   * @generated from rpc foundation.accounts.v1.Accounts.SignInWithGoogle
+   */
+  signInWithGoogle: {
+    methodKind: "unary";
+    input: typeof SignInWithGoogleRequestSchema;
     output: typeof SessionSchema;
   },
   /**

@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // Tries a running server the way an app would, with the generated TypeScript and real emails:
-//   docker compose -f infra/compose.yml up -d --wait
+//   docker compose -f infra/compose.yml up -d --wait --build
 //   cd backend && cp .env.example .env && cargo run
 //   node --experimental-transform-types scripts/smoke.mjs
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { connect } from 'node:net';
 import { create, fromBinary, toBinary } from '../proto/node_modules/@bufbuild/protobuf/dist/esm/index.js';
 import { ErrorBodySchema } from '../proto/gen/typescript/common_pb.ts';
 import { Accounts } from '../proto/gen/typescript/accounts_pb.ts';
+import { Notes } from '../proto/gen/typescript/notes_pb.ts';
+import { Realtime, SignalSchema } from '../proto/gen/typescript/realtime_pb.ts';
 import { Role, Workspaces } from '../proto/gen/typescript/workspaces_pb.ts';
 
 const SERVER = process.env.SERVER_URL ?? 'http://localhost:8090';
@@ -22,7 +26,7 @@ function client(service, token) {
       async (request = {}) => {
         const response = await fetch(`${SERVER}/api/${feature}/${method.name}`, {
           method: 'POST',
-          headers: token ? { authorization: `Bearer ${token}` } : {},
+          headers: { 'x-command-id': randomUUID(), ...(token && { authorization: `Bearer ${token}` }) },
           body: toBinary(method.input, create(method.input, request)),
         });
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -31,6 +35,49 @@ function client(service, token) {
       },
     ]),
   );
+}
+
+/** Just enough MQTT 3.1.1 to listen to one topic. Gives a function that waits for the next signal. */
+async function listen({ url, clientId, token, topics }, topic) {
+  assert.ok(topics.includes(topic), `the token doesn't allow ${topic}`);
+  const { hostname, port } = new URL(url);
+  const socket = connect(Number(port), hostname);
+  const text = (value) => {
+    const bytes = Buffer.from(value);
+    return Buffer.concat([Buffer.from([bytes.length >> 8, bytes.length & 255]), bytes]);
+  };
+  const send = (type, ...parts) => {
+    const body = Buffer.concat(parts);
+    const length = [];
+    for (let left = body.length; left > 0 || !length.length; left >>= 7) length.push((left & 127) | (left > 127 ? 128 : 0));
+    socket.write(Buffer.concat([Buffer.from([type, ...length]), body]));
+  };
+  let read = Buffer.alloc(0);
+  const chunks = socket[Symbol.asyncIterator]();
+  /** The next packet of a type. Everything the server sends here is shorter than 128 bytes. */
+  const packet = async (type) => {
+    for (;;) {
+      while (read.length >= 2 && read.length >= 2 + read[1]) {
+        const [first, body] = [read[0], read.subarray(2, 2 + read[1])];
+        read = read.subarray(2 + read[1]);
+        if (first >> 4 === type) return body;
+      }
+      const { value, done } = await chunks.next();
+      assert.ok(!done, 'the broker ended the connection');
+      read = Buffer.concat([read, value]);
+    }
+  };
+  send(0x10, text('MQTT'), Buffer.from([4, 0b11000010, 0, 60]), text(clientId), text('device'), text(token));
+  assert.equal((await packet(2))[1], 0, 'the broker refused the token');
+  send(0x82, Buffer.from([0, 1]), text(topic), Buffer.from([0]));
+  assert.notEqual((await packet(9))[2], 128, 'the broker refused the topic');
+  return {
+    next: async () => {
+      const body = await packet(3);
+      return fromBinary(SignalSchema, body.subarray(2 + body.readUInt16BE(0)));
+    },
+    close: () => socket.destroy(),
+  };
 }
 
 async function lastEmail(address) {
@@ -47,7 +94,7 @@ async function signUp(name) {
   const code = (await lastEmail(email)).match(/\d{6}/)[0];
   const device = { name: 'Smoke test', platform: 'linux' };
   const session = await accounts.signUp({ email, code, name, password: `${name} password ${run}`, device });
-  return { email, session, accounts: client(Accounts, session.accessToken), workspaces: client(Workspaces, session.accessToken) };
+  return { email, session, accounts: client(Accounts, session.accessToken), workspaces: client(Workspaces, session.accessToken), notes: client(Notes, session.accessToken), realtime: client(Realtime, session.accessToken) };
 }
 
 const ayu = await signUp('Ayu');
@@ -59,8 +106,25 @@ const { items: invitations } = await budi.workspaces.myInvitations();
 await budi.workspaces.acceptInvitation({ invitationId: invitations[0].id });
 assert.equal((await ayu.workspaces.members({ workspaceId: shop.id })).items.length, 2);
 
+// Budi listens, Ayu writes, and Budi reads what changed.
+const listening = await listen(await budi.realtime.token(), `workspace/${shop.id}/events`);
+const id = randomUUID();
+const milk = await ayu.notes.create({ id, title: 'Milk', workspaceId: shop.id });
+const { seq } = await listening.next();
+const { items: changed } = await budi.realtime.changes({ workspaceId: shop.id, afterSeq: seq - 1n });
+assert.deepEqual(changed.map(({ feature, entityId, version }) => [feature, entityId, version]), [['notes', id, 1n]]);
+assert.equal((await budi.notes.get({ workspaceId: shop.id, ids: [id] })).items[0].title, 'Milk');
+await budi.notes.update({ id, baseVersion: milk.version, title: 'Oat milk' });
+await assert.rejects(ayu.notes.update({ id, baseVersion: milk.version, title: 'Soy milk' }), /version_conflict/);
+await ayu.notes.delete({ id });
+assert.equal((await ayu.notes.restore({ id })).title, 'Oat milk');
+
 const refreshed = await client(Accounts).refresh({ refreshToken: ayu.session.refreshToken });
 assert.equal((await client(Accounts, refreshed.accessToken).me()).name, 'Ayu');
 await budi.accounts.signOut();
 await assert.rejects(budi.workspaces.list(), /signed_out/);
-console.log('The server works: sign-up by email, shared workspace, refresh and sign-out.');
+await assert.rejects(async () => {
+  for (;;) await listening.next();
+}, /ended the connection/);
+listening.close();
+console.log('The server works: sign-up by email, shared workspace, live updates, notes, refresh and sign-out.');

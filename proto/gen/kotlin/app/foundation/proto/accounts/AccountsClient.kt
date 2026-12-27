@@ -93,6 +93,64 @@ class AccountsClient(private val calls: ProtoCalls) {
             decode = Session.ADAPTER,
         )
 
+    suspend fun options(): SignInOptions =
+        this.calls.call(
+            feature = "accounts",
+            method = "Options",
+            request = OptionsRequest(),
+            encode = OptionsRequest.ADAPTER,
+            decode = SignInOptions.ADAPTER,
+        )
+
+    suspend fun startGoogle(
+        state: String,
+        codeChallenge: String,
+    ): GooglePage =
+        this.calls.call(
+            feature = "accounts",
+            method = "StartGoogle",
+            request = StartGoogleRequest(
+                state = state,
+                code_challenge = codeChallenge,
+            ),
+            encode = StartGoogleRequest.ADAPTER,
+            decode = GooglePage.ADAPTER,
+        )
+
+    suspend fun confirmGoogle(
+        googleCode: String,
+        googleVerifier: String,
+        challenge: String,
+    ): GoogleConfirmed =
+        this.calls.call(
+            feature = "accounts",
+            method = "ConfirmGoogle",
+            request = ConfirmGoogleRequest(
+                google_code = googleCode,
+                google_verifier = googleVerifier,
+                challenge = challenge,
+            ),
+            encode = ConfirmGoogleRequest.ADAPTER,
+            decode = GoogleConfirmed.ADAPTER,
+        )
+
+    suspend fun signInWithGoogle(
+        code: String,
+        verifier: String,
+        device: NewDevice? = null,
+    ): Session =
+        this.calls.call(
+            feature = "accounts",
+            method = "SignInWithGoogle",
+            request = SignInWithGoogleRequest(
+                code = code,
+                verifier = verifier,
+                device = device,
+            ),
+            encode = SignInWithGoogleRequest.ADAPTER,
+            decode = Session.ADAPTER,
+        )
+
     suspend fun refresh(
         refreshToken: String,
     ): Session =

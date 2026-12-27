@@ -33,6 +33,7 @@ xcuserdata/
 node_modules/
 .svelte-kit/
 .wrangler/
+.cloudflare/
 test-results/
 playwright-report/
 

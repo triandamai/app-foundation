@@ -3,6 +3,7 @@
 mod access;
 mod codes;
 mod email;
+mod google;
 mod passwords;
 mod service;
 mod sessions;

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::access::create_workspace;
 use crate::codes::{self, Codes};
+use crate::google::{self, Google, Identity};
 use crate::tokens::AccessTokens;
 use crate::{email, passwords, sessions};
 
@@ -26,6 +27,7 @@ pub struct Accounts {
     codes: Codes,
     tokens: AccessTokens,
     mailer: Arc<dyn Mailer>,
+    google: Option<Google>,
 }
 
 type UserRow = (Uuid, String, String, bool);
@@ -66,8 +68,17 @@ fn device(input: Option<NewDevice>) -> Result<NewDevice, AppError> {
 }
 
 impl Accounts {
-    pub fn new(db: PgPool, redis: Redis, mailer: Arc<dyn Mailer>, token_secret: &str) -> anyhow::Result<Self> {
+    pub fn new(
+        db: PgPool,
+        redis: Redis,
+        mailer: Arc<dyn Mailer>,
+        token_secret: &str,
+        google: Option<foundation_core::config::Google>,
+    ) -> anyhow::Result<Self> {
         let limiter = Limiter::new(redis.clone());
+        let google = google
+            .map(|settings| Google::new(settings, redis.clone()))
+            .transpose()?;
         let codes = Codes::new(redis, limiter.clone(), token_secret.to_owned());
         Ok(Self {
             db,
@@ -75,6 +86,7 @@ impl Accounts {
             codes,
             tokens: AccessTokens::new(token_secret)?,
             mailer,
+            google,
         })
     }
 
@@ -103,6 +115,45 @@ impl Accounts {
             access_expires_at_ms,
         })
     }
+}
+
+/// Whose Google account it is. Someone new gets an account.
+async fn user_of(tx: &mut PgConnection, identity: Identity) -> Result<Uuid, AppError> {
+    let Identity { google_id, name, email } = identity;
+    let known: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM google_accounts WHERE google_id = $1")
+        .bind(&google_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(user_id) = known {
+        return Ok(user_id);
+    }
+    let email = email.and_then(|email| clean_address(&email));
+    let email = email.ok_or(AppError::Conflict("google_unsure"))?;
+    let before_at = email.split('@').next().unwrap_or_default();
+    let name = name.as_deref().map(str::trim).filter(|name| !name.is_empty());
+    let name: String = name.unwrap_or(before_at).chars().take(LONGEST_NAME).collect();
+    let added: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO users (id, email, name) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(&email)
+    .bind(&name)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let user_id = match added {
+        Some(user_id) => {
+            create_workspace(&mut *tx, user_id, &name, true).await?;
+            user_id
+        }
+        None => user_with(&mut *tx, &email).await?,
+    };
+    // Pressed twice, both arrive here with the same person.
+    sqlx::query("INSERT INTO google_accounts (google_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+        .bind(&google_id)
+        .bind(user_id)
+        .execute(tx)
+        .await?;
+    Ok(user_id)
 }
 
 async fn user_with(tx: &mut PgConnection, email: &str) -> Result<Uuid, AppError> {
@@ -222,6 +273,49 @@ impl AccountsHandler for Accounts {
         sessions::sign_out_everywhere(&mut tx, user_id).await?;
         let session = self.start(&mut tx, user_id, &device).await?;
         self.codes.use_up(code).await?;
+        tx.commit().await?;
+        Ok(session)
+    }
+
+    async fn options(&self, _: &RequestContext, _: OptionsRequest) -> Result<SignInOptions, AppError> {
+        Ok(SignInOptions {
+            google_page: self.google.as_ref().map(Google::page).unwrap_or_default(),
+        })
+    }
+
+    async fn start_google(&self, _: &RequestContext, request: StartGoogleRequest) -> Result<GooglePage, AppError> {
+        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
+        Ok(GooglePage {
+            url: google.start(&request.state, &request.code_challenge)?,
+        })
+    }
+
+    async fn confirm_google(
+        &self,
+        _: &RequestContext,
+        request: ConfirmGoogleRequest,
+    ) -> Result<GoogleConfirmed, AppError> {
+        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
+        google::check_challenge(&request.challenge)?;
+        let identity = google.identify(&request.google_code, &request.google_verifier).await?;
+        let mut tx = self.db.begin().await?;
+        let user_id = user_of(&mut tx, identity).await?;
+        tx.commit().await?;
+        Ok(GoogleConfirmed {
+            code: google.confirm(user_id, &request.challenge).await?,
+        })
+    }
+
+    async fn sign_in_with_google(
+        &self,
+        _: &RequestContext,
+        request: SignInWithGoogleRequest,
+    ) -> Result<Session, AppError> {
+        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
+        let device = device(request.device)?;
+        let user_id = google.take(&request.code, &request.verifier).await?;
+        let mut tx = self.db.begin().await?;
+        let session = self.start(&mut tx, user_id, &device).await?;
         tx.commit().await?;
         Ok(session)
     }

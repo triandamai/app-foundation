@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { isName, pascal, RESERVED, singular, Stop } from './names.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOOLS = join(REPO, 'proto');
@@ -24,14 +25,6 @@ const WIRE = {
   sha256: '2f6cf7837d79a068024f9e2526b3f6060fd9c97cecf7edf240da0eb43a7870dc',
 };
 
-/** Words that can't name a Rust module or a Kotlin package. */
-const RESERVED = new Set(
-  ('as async await break class const continue crate do dyn else enum extern false final fn for fun gen if impl in ' +
-    'interface is let loop macro match mod move mut null object override package priv pub ref return self static ' +
-    'struct super this throw trait true try type typealias typeof unsafe unsized use val var virtual when where ' +
-    'while yield abstract become box').split(' '),
-);
-
 const USAGE = `usage:
   proto new <name>                      Create proto/<name>.proto to start from
   proto gen [name]                      Generate code for one file, or for all of them
@@ -40,13 +33,6 @@ const USAGE = `usage:
       --pick                            Choose from a list again
   proto check [--against <git ref>]     Fail if generated code is out of date or a change breaks old apps
   proto decode <name.Message> [file]    Print a binary message as text, from a file or a pipe`;
-
-class Stop extends Error {
-  constructor(message, code = 1) {
-    super(message);
-    this.code = code;
-  }
-}
 
 const usage = () => new Stop(USAGE, 2);
 const file = (name) => join(PROTO, `${name}.proto`);
@@ -69,7 +55,12 @@ function must(tool, args, options) {
 function withFolder(work) {
   const folder = mkdtempSync(join(tmpdir(), 'proto-'));
   const clean = () => rmSync(folder, { recursive: true, force: true });
-  return Promise.resolve().then(() => work(folder)).finally(clean);
+  // People know their own files, not the copies in the temporary folder.
+  const explain = (error) => {
+    if (error instanceof Stop) error.message = error.message.replace(/\S*\/proto-\w+\/schemas\//g, 'proto/');
+    throw error;
+  };
+  return Promise.resolve().then(() => work(folder)).catch(explain).finally(clean);
 }
 
 // Tools. Each is only needed by the languages that use it.
@@ -193,6 +184,16 @@ function checkImports(name, languages, choices) {
   }
 }
 
+/** Generated code would have two things of the same name, and the error for that is hard to read. */
+function checkNames(name) {
+  const source = readFileSync(file(name), 'utf8');
+  const messages = new Set([...source.matchAll(/^\s*message (\w+)/gm)].map(([, message]) => message));
+  for (const [, method] of source.matchAll(/^\s*rpc (\w+)/gm)) {
+    if (!messages.has(method)) continue;
+    throw new Stop(`${name}.proto: a method and a message have the same name, ${method}. Call the message ${method}Request.`);
+  }
+}
+
 /** Writes the code for these features under `out`, laid out like proto/gen. */
 async function generate(choices, folder, out) {
   const schemas = join(folder, 'schemas');
@@ -207,6 +208,7 @@ async function generate(choices, folder, out) {
   mkdirSync(join(out, 'rust/src'), { recursive: true });
   for (const [name, languages] of Object.entries(choices)) {
     checkImports(name, languages, choices);
+    checkNames(name);
     const raw = join(folder, 'raw', name);
     codegen([schemas, name, raw, ...(languages.includes('kotlin') ? ['--kotlin'] : [])]);
     cpSync(join(raw, 'rust', `${name}.rs`), join(out, 'rust/src', `${name}.rs`));
@@ -279,15 +281,14 @@ function replace(from, to) {
 
 function newFile([name, ...extra]) {
   if (extra.length) throw usage();
-  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(name ?? '')) {
+  if (!isName(name)) {
     throw new Stop('Use a lowercase name, with _ between words. For example: scripts/proto new order_items');
   }
   if (RESERVED.has(name)) throw new Stop(`"${name}" is a reserved word in Rust or Kotlin. Choose another name.`);
   if (existsSync(file(name))) throw new Stop(`proto/${name}.proto already exists. Nothing was changed.`);
 
-  const service = name.split('_').map((word) => word[0].toUpperCase() + word.slice(1)).join('');
-  const singular = service.replace(/ies$/, 'y').replace(/([^sui])s$/, '$1');
-  const item = singular === service ? `${service}Item` : singular;
+  const service = pascal(name);
+  const item = singular(service);
   writeFileSync(
     file(name),
     `syntax = "proto3";

@@ -15,7 +15,9 @@ unsafe_code = "forbid"
 foundation-auth = { path = "crates/auth" }
 foundation-core = { path = "crates/core" }
 foundation-mail = { path = "crates/mail" }
+foundation-notes = { path = "features/notes" }
 foundation-proto = { path = "../proto/gen/rust" }
+foundation-realtime = { path = "crates/realtime" }
 foundation-server = { path = "crates/server" }
 foundation-test-support = { path = "crates/test-support" }
 foundation-workspaces = { path = "features/workspaces" }
@@ -24,6 +26,7 @@ anyhow = "1"
 argon2 = "0.6"
 async-trait = "0.1"
 axum = "0.8"
+base64 = "0.22"
 dotenvy = "0.15"
 futures = "0.3"
 hex = "0.4"
@@ -32,6 +35,10 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "h
 prost = "0.14"
 rand = "0.10"
 redis = { version = "1.8", features = ["connection-manager", "script", "tokio-comp"] }
+# TLS as everywhere else: rustls with ring and Mozilla's roots.
+reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls-no-provider"] }
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider", "websocket"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -43,6 +50,7 @@ tower-http = { version = "0.7", features = ["catch-panic"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["serde", "v7"] }
+webpki-roots = "1"
 
 # Password hashing is far too slow without optimisation, which would make the tests crawl.
 [profile.dev.package."*"]

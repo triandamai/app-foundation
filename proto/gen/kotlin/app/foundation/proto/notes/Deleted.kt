@@ -27,6 +27,7 @@ import kotlin.Long
 import kotlin.Nothing
 import kotlin.String
 import kotlin.Suppress
+import kotlin.Unit
 import okio.ByteString
 
 public class Deleted(
@@ -37,6 +38,13 @@ public class Deleted(
     schemaIndex = 0,
   )
   public val id: String = "",
+  @field:WireField(
+    tag = 2,
+    adapter = "com.squareup.wire.ProtoAdapter#INT64",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 1,
+  )
+  public val version: Long = 0L,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<Deleted, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -50,6 +58,7 @@ public class Deleted(
     if (other !is Deleted) return false
     if (unknownFields != other.unknownFields) return false
     if (id != other.id) return false
+    if (version != other.version) return false
     return true
   }
 
@@ -58,6 +67,7 @@ public class Deleted(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + id.hashCode()
+      result = result * 37 + version.hashCode()
       super.hashCode = result
     }
     return result
@@ -66,10 +76,15 @@ public class Deleted(
   override fun toString(): String {
     val result = mutableListOf<String>()
     result += """id=${sanitize(id)}"""
+    result += """version=$version"""
     return result.joinToString(prefix = "Deleted{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(id: String = this.id, unknownFields: ByteString = this.unknownFields): Deleted = Deleted(id, unknownFields)
+  public fun copy(
+    id: String = this.id,
+    version: Long = this.version,
+    unknownFields: ByteString = this.unknownFields,
+  ): Deleted = Deleted(id, version, unknownFields)
 
   public companion object {
     @JvmField
@@ -86,6 +101,9 @@ public class Deleted(
         if (value.id != "") {
           size += ProtoAdapter.STRING.encodedSizeWithTag(1, value.id)
         }
+        if (value.version != 0L) {
+          size += ProtoAdapter.INT64.encodedSizeWithTag(2, value.version)
+        }
         return size
       }
 
@@ -93,11 +111,17 @@ public class Deleted(
         if (value.id != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.id)
         }
+        if (value.version != 0L) {
+          ProtoAdapter.INT64.encodeWithTag(writer, 2, value.version)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: Deleted) {
         writer.writeBytes(value.unknownFields)
+        if (value.version != 0L) {
+          ProtoAdapter.INT64.encodeWithTag(writer, 2, value.version)
+        }
         if (value.id != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.id)
         }
@@ -105,14 +129,25 @@ public class Deleted(
 
       override fun decode(reader: ProtoReader): Deleted {
         var id: String = ""
+        var version: Long = 0L
         val unknownFields = reader.forEachTag { tag ->
+          if (reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
+            when (tag) {
+              2 -> {
+                reader.readUnknownField(tag)
+                return@forEachTag Unit
+              }
+            }
+          }
           when (tag) {
             1 -> id = ProtoAdapter.STRING.decode(reader)
+            2 -> version = ProtoAdapter.INT64.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return Deleted(
           id = id,
+          version = version,
           unknownFields = unknownFields
         )
       }

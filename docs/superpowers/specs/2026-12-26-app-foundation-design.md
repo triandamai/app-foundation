@@ -84,17 +84,11 @@ scripts/, .github/, .githooks/, AGENTS.md, DESIGN.md
 
 ## 5. Realtime
 
-**Broker. Open, waiting for the owner.** The first version of this design chose EMQX and said a single node is free. That left out a condition. The licence for 5.9 and later allows free production use of one node only if it isn't part of "a product or solution offered to third parties", and an app whose clients connect to the broker may well be that. The options:
+**Broker: RMQTT 0.24** (MIT, written in Rust), chosen by the owner on 2026-12-27. EMQX was dropped because its licence may not allow free use in a product offered to others, and RabbitMQ because we found no way to tie a token to a device. The risk is that one person has written most of RMQTT. Only `infra/broker/`, the token's claims and one small client in `crates/realtime` depend on the choice.
 
-| | Licence | Fit |
-|---|---|---|
-| **RMQTT 0.24** (recommended) | MIT | Written in Rust. Its guides describe the same token rules this design uses: allowed topics, client id check, disconnect on expiry, and disconnecting a client through its API. Risk: one person has written most of it |
-| EMQX 6.3 LTS | Business Source License | Most proven, supported until September 2029. Needs written confirmation or a paid licence from EMQ |
-| RabbitMQ 4.4 with its MQTT plugin | MPL 2.0 | Large team. Permissions are expressed through queues and scopes, and we found no way to tie a token to a client id |
+Tests against the real broker found one hole: in 0.24.0 a device's last will skips the topic rules (fixed upstream, not released yet). So **a message through the broker is only a hint** and never holds content. A device that hears one asks the server, which checks membership. A forged hint costs one request.
 
-Nothing in the SDK or the feature code depends on the choice. It changes the broker config, the token's claims and one "disconnect this device" call. Step 2B starts by testing the chosen broker against the rules below, before anything is built on it.
-
-**Tokens.** `POST /api/realtime/token` returns a JWT with a 15-minute life **[call]**, signed with its own secret. It names the user, fixes the MQTT client id to the device id, and lists the allowed topics. The broker denies anything not listed.
+**Tokens.** `POST /api/realtime/Token` returns a JWT with a 15-minute life **[call]**, signed with its own secret. It names the user, fixes the MQTT client id to the device id, and lists the allowed topics. The broker denies anything not listed.
 
 | Topic | Carries |
 |---|---|
@@ -108,8 +102,8 @@ Nothing in the SDK or the feature code depends on the choice. It changes the bro
 **Not losing changes.** Broker queues are limited and can drop messages, so MQTT is only the signal and Postgres is the record:
 
 1. A write adds a row to `changes` in the same transaction, with the next sequence number for that workspace. The number comes from a counter on the workspace row, which keeps order equal to commit order.
-2. A worker publishes unsent rows at QoS 1: `{seq, feature, entity_id, op, version}`. No feature content goes through the broker.
-3. The SDK applies changes in order. If it sees a gap, or has just reconnected, it calls `GET /api/changes?after={seq}`.
+2. A worker publishes the newest number of each workspace, `Signal { seq }`, through the broker's HTTP API. No token can publish.
+3. The SDK asks `realtime/Changes` for what came after the last number it has, both on a signal and after reconnecting.
 
 If a device is further behind than the log is kept (30 days **[call]**), the server says so and the SDK does a full reload (section 5.1).
 
@@ -160,12 +154,13 @@ Step 3 is how a device that was offline for months learns about deletions. If th
 
 The pattern stays as in Nomi: **command** in, **event** out, **snapshot** to read.
 
-- `core` defines a `Feature` trait: its name, local migrations, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
+- `core` defines a `Feature` trait: its name, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
 - The FFI passes Protobuf bytes (section 6.1). A new feature never changes the FFI.
 - One SQLite database per account. A command writes locally and queues in the outbox in one transaction, so the screen updates at once and offline works.
 - Records get their id on the device (UUIDv7), so something created offline can be edited before it syncs.
 - **Conflicts [call]:** each record has a version. An update based on an old version is refused; the SDK fetches the server's copy, marks the command failed and emits a conflict event for the UI. Deletes don't check the version; section 5.1 covers them. While a record has unsent edits, incoming changes to it wait. Several offline edits to one record are sent in order, each taking the version the previous one returned.
-- MQTT sits behind a small trait, so tests can use a fake and the client library can be replaced.
+- Records are stored as they are in one table, so a feature needs no local SQL.
+- Tests use the real broker, so MQTT has no trait for fakes. All of it is in one file.
 
 ### 6.1 Wire format: Protobuf, made easy to write by hand
 
