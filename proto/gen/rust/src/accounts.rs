@@ -94,6 +94,53 @@ pub struct ResetPasswordRequest {
     #[prost(message, optional, tag = "4")]
     pub device: ::core::option::Option<NewDevice>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OptionsRequest {}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SignInOptions {
+    /// The website's page that starts signing in with Google. Empty when the server isn't set up for it.
+    #[prost(string, tag = "1")]
+    pub google_page: ::prost::alloc::string::String,
+}
+/// The website keeps the state and the verifier of this challenge in a cookie.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StartGoogleRequest {
+    #[prost(string, tag = "1")]
+    pub state: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub code_challenge: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GooglePage {
+    #[prost(string, tag = "1")]
+    pub url: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ConfirmGoogleRequest {
+    /// From Google, with the verifier that belongs to the challenge in StartGoogle.
+    #[prost(string, tag = "1")]
+    pub google_code: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub google_verifier: ::prost::alloc::string::String,
+    /// Of the device that is signing in: base64url(SHA-256(verifier)).
+    #[prost(string, tag = "3")]
+    pub challenge: ::prost::alloc::string::String,
+}
+/// Works once, for two minutes, and only with the verifier that never left the device.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleConfirmed {
+    #[prost(string, tag = "1")]
+    pub code: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SignInWithGoogleRequest {
+    #[prost(string, tag = "1")]
+    pub code: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub verifier: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub device: ::core::option::Option<NewDevice>,
+}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RefreshRequest {
     #[prost(string, tag = "1")]
@@ -146,6 +193,10 @@ pub trait AccountsHandler: Sync {
         "SignInWithCode",
         "SignInWithPassword",
         "ResetPassword",
+        "Options",
+        "StartGoogle",
+        "ConfirmGoogle",
+        "SignInWithGoogle",
         "Refresh",
         "SignOut",
         "Me",
@@ -178,6 +229,27 @@ pub trait AccountsHandler: Sync {
         &self,
         ctx: &Self::Context,
         request: ResetPasswordRequest,
+    ) -> impl Future<Output = Result<Session, Self::Error>> + Send;
+    fn options(
+        &self,
+        ctx: &Self::Context,
+        request: OptionsRequest,
+    ) -> impl Future<Output = Result<SignInOptions, Self::Error>> + Send;
+    /// Signing in with Google, in three steps: Google's page, who it was, and a session for the device.
+    fn start_google(
+        &self,
+        ctx: &Self::Context,
+        request: StartGoogleRequest,
+    ) -> impl Future<Output = Result<GooglePage, Self::Error>> + Send;
+    fn confirm_google(
+        &self,
+        ctx: &Self::Context,
+        request: ConfirmGoogleRequest,
+    ) -> impl Future<Output = Result<GoogleConfirmed, Self::Error>> + Send;
+    fn sign_in_with_google(
+        &self,
+        ctx: &Self::Context,
+        request: SignInWithGoogleRequest,
     ) -> impl Future<Output = Result<Session, Self::Error>> + Send;
     fn refresh(
         &self,
@@ -245,6 +317,30 @@ pub trait AccountsHandler: Sync {
                 "ResetPassword" => {
                     let answer = self
                         .reset_password(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "Options" => {
+                    let answer = self
+                        .options(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "StartGoogle" => {
+                    let answer = self
+                        .start_google(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "ConfirmGoogle" => {
+                    let answer = self
+                        .confirm_google(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "SignInWithGoogle" => {
+                    let answer = self
+                        .sign_in_with_google(ctx, ::prost::Message::decode(payload)?)
                         .await?;
                     ::prost::Message::encode_to_vec(&answer)
                 }

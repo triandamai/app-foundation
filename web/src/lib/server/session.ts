@@ -24,17 +24,17 @@ const LARGEST = 2 * 1024 * 1024;
 const OTHER_RENEWS_MS = 3_000;
 const SIXTY_DAYS = 60 * 24 * 60 * 60;
 /** Answered with a new session. */
-const SIGNS_IN = new Set(['SignUp', 'SignInWithCode', 'SignInWithPassword', 'ResetPassword']);
+const SIGNS_IN = new Set(['SignUp', 'SignInWithCode', 'SignInWithPassword', 'SignInWithGoogle', 'ResetPassword']);
 
 const refuse = (status: number, key: string) =>
 	new Response(toBinary(ErrorBodySchema, create(ErrorBodySchema, { key })) as BodyInit, { status, headers: { 'content-type': PROTOBUF } });
 
-function options(visit: Visit, maxAge: number) {
+export function options(visit: Visit, maxAge: number) {
 	// Safari doesn't keep a secure cookie from http://localhost.
 	return { path: '/', httpOnly: true, secure: visit.url.hostname !== 'localhost', sameSite: 'lax', maxAge } as const;
 }
 
-function keep(visit: Visit, session: { accessToken: string; refreshToken: string; accessExpiresAtMs: bigint }) {
+export function keep(visit: Visit, session: { accessToken: string; refreshToken: string; accessExpiresAtMs: bigint }) {
 	// Gone from the browser a little before the server stops taking it.
 	const left = Math.floor((Number(session.accessExpiresAtMs) - Date.now()) / 1000) - 30;
 	visit.cookies.set('access', session.accessToken, options(visit, Math.max(left, 1)));
@@ -46,7 +46,14 @@ function forget(visit: Visit) {
 	visit.cookies.delete('refresh', { path: '/' });
 }
 
-function send(visit: Visit, path: string, body: Uint8Array, token?: string, id?: string | null): Promise<Response> {
+export function send(
+	visit: Pick<Visit, 'fetch'>,
+	path: string,
+	body: Uint8Array,
+	token?: string,
+	id?: string | null,
+	patience = 10_000,
+): Promise<Response> {
 	const headers: Record<string, string> = { 'content-type': PROTOBUF };
 	if (token) headers.authorization = `Bearer ${token}`;
 	if (id) headers['x-command-id'] = id;
@@ -54,7 +61,7 @@ function send(visit: Visit, path: string, body: Uint8Array, token?: string, id?:
 		method: 'POST',
 		headers,
 		body: body as BodyInit,
-		signal: AbortSignal.timeout(10_000),
+		signal: AbortSignal.timeout(patience),
 	});
 }
 

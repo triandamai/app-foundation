@@ -5,4 +5,9 @@
 </script>
 
 <!-- A full load, so that nothing of someone else is left in memory. -->
-<SignInForm start={data.create ? 'create' : 'sign-in'} ondone={() => location.assign('/notes')} />
+<SignInForm
+	start={data.create ? 'create' : 'sign-in'}
+	google={data.google}
+	problem={data.problem}
+	ondone={() => location.assign('/notes')}
+/>

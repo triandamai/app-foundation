@@ -12,7 +12,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request};
-use foundation_core::config::Broker;
+use foundation_core::config::{Broker, Google};
 use foundation_core::{Feature, Redis};
 use foundation_proto::common::ErrorBody;
 use foundation_server::{AppState, REQUEST_TIMEOUT, Services, router};
@@ -55,6 +55,8 @@ pub struct Setup {
     pub timeout: Duration,
     pub redis_down: bool,
     pub migrated: bool,
+    /// Signing in with Google is set up, with the stand-in from `infra/google`.
+    pub google: bool,
 }
 
 impl Default for Setup {
@@ -66,6 +68,7 @@ impl Default for Setup {
             timeout: REQUEST_TIMEOUT,
             redis_down: false,
             migrated: true,
+            google: true,
         }
     }
 }
@@ -105,6 +108,13 @@ pub async fn app_with(setup: Setup) -> TestApp {
             api_token: "development-only-broker-api-token-change-me".into(),
             token_secret: "development-only-broker-secret-change-me".into(),
         },
+        google: setup.google.then(|| Google {
+            client_id: "development-only-client".into(),
+            client_secret: "development-only-client-secret".into(),
+            website_url: "https://example.com".into(),
+            auth_url: "http://127.0.0.1:8096/auth".into(),
+            token_url: "http://127.0.0.1:8096/token".into(),
+        }),
     };
     let mut features = setup.features;
     if let Some(more) = setup.with_db {

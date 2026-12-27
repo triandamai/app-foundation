@@ -36,6 +36,7 @@ pub struct Services {
     pub mailer: Arc<dyn Mailer>,
     pub token_secret: String,
     pub broker: foundation_core::config::Broker,
+    pub google: Option<foundation_core::config::Google>,
 }
 
 impl Services {
@@ -51,6 +52,7 @@ impl Services {
             mailer,
             token_secret: config.token_secret.clone(),
             broker: config.broker.clone(),
+            google: config.google.clone(),
         })
     }
 }
@@ -64,8 +66,9 @@ impl AppState {
             mailer,
             token_secret,
             broker,
+            google,
         } = services;
-        let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret)?;
+        let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret, google)?;
         let mut features: Vec<Box<dyn Feature>> = vec![
             Box::new(accounts.clone()),
             Box::new(Workspaces::new(db.clone(), redis, mailer)),

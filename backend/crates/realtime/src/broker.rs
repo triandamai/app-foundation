@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use anyhow::ensure;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use foundation_core::http_client;
 use reqwest::{Client, StatusCode};
 use serde_json::json;
 use uuid::Uuid;
@@ -17,7 +18,7 @@ pub struct Broker {
 impl Broker {
     pub fn new(url: &str, token: &str) -> anyhow::Result<Self> {
         Ok(Self {
-            http: Client::builder().timeout(Duration::from_secs(5)).build()?,
+            http: http_client(Duration::from_secs(5))?,
             url: url.trim_end_matches('/').to_owned(),
             token: token.to_owned(),
         })

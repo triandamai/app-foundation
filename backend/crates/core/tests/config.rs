@@ -83,3 +83,26 @@ fn the_broker_needs_its_own_secret_and_sensible_addresses() {
         assert!(load(&[(name, "broker.example.com")]).unwrap_err().contains(name));
     }
 }
+
+#[test]
+fn google_is_off_without_keys_and_complete_with_them() {
+    assert!(load(&[]).unwrap().google.is_none());
+    let keys = [("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "a-google-secret")];
+    assert!(load(&keys[..1]).unwrap_err().contains("GOOGLE_CLIENT_SECRET"));
+    assert!(load(&keys).unwrap_err().contains("WEBSITE_URL"));
+
+    let with = |more: &[(&'static str, &'static str)]| load(&[&keys[..], more].concat());
+    let google = with(&[("WEBSITE_URL", "https://example.com/")])
+        .unwrap()
+        .google
+        .unwrap();
+    assert_eq!(google.website_url, "https://example.com");
+    assert!(google.token_url.starts_with("https://oauth2.googleapis.com/"));
+    assert!(with(&[("WEBSITE_URL", "http://example.com")]).is_err());
+    // Whoever answers there says who someone is.
+    let elsewhere = with(&[
+        ("WEBSITE_URL", "https://example.com"),
+        ("GOOGLE_TOKEN_URL", "https://evil.example"),
+    ]);
+    assert!(elsewhere.unwrap_err().contains("GOOGLE_TOKEN_URL"));
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { api } from '#lib/api/services.ts';
+	import { Refused } from '#lib/api/client.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
 	import Notice from '#lib/ui/blocks/Notice.svelte';
 	import Button from '#lib/ui/primitives/Button.svelte';
@@ -8,13 +9,23 @@
 	import Focused from '#lib/ui/shells/Focused.svelte';
 	import { browserName, SignIn, type Step } from './sign-in.svelte.ts';
 
-	let { start, ondone }: { start: Step; ondone: () => unknown } = $props();
+	type Props = {
+		start: Step;
+		/** Whether this server can sign people in with Google. */
+		google: 'on' | 'off';
+		/** Why coming back from Google didn't work. */
+		problem?: string;
+		ondone: () => unknown;
+	};
+	let { start, google, problem, ondone }: Props = $props();
 	const i18n = useI18n();
 	const words = $derived(i18n.words.account);
 
 	const form = untrack(() => {
 		const name = typeof navigator === 'undefined' ? '' : browserName(navigator.userAgent);
-		return new SignIn(api.accounts, () => i18n.language, { name, platform: 'web' }, ondone, start);
+		const form = new SignIn(api.accounts, () => i18n.language, { name, platform: 'web' }, ondone, start);
+		if (problem) form.refused = new Refused(problem);
+		return form;
 	});
 	onDestroy(() => form.stop());
 
@@ -81,6 +92,9 @@
 		{#if form.refused && !shown.includes(form.refused.field ?? '')}<Notice text={i18n.reason(form.refused.key)} />{/if}
 		<div class="buttons">
 			<Button text={main} type="submit" enabled={idle} busy={form.busy === 'main'} />
+			{#if google === 'on' && !form.codeStep}
+				<Button text={words.google} variant="secondary" enabled={idle} onclick={() => location.assign('/google')} />
+			{/if}
 			{#if form.step === 'sign-in'}
 				<Button
 					text={words.emailCode}
