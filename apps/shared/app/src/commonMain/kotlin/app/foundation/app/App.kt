@@ -136,7 +136,7 @@ private fun Places(stack: BackStack, notes: NotesModel) = BoxWithConstraints {
                 NoteScreen(
                     koinViewModel { parametersOf(route.id, route.isNew) },
                     onDelete = {
-                        notes.delete(it)
+                        notes.delete(route.id)
                         stack.back()
                     },
                     onOpen = { stack.open(Route.Note(it, isNew = false)) },

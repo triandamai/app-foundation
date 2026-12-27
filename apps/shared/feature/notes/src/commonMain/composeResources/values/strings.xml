@@ -12,7 +12,6 @@
     <string name="write">Write</string>
     <string name="pin">Pin</string>
     <string name="delete">Delete</string>
-    <string name="needs_title">Give it a title to save it.</string>
     <string name="offline">You're offline. Changes are sent later.</string>
     <string name="deleted">Note deleted</string>
     <string name="undo">Undo</string>

@@ -59,9 +59,9 @@ fun SettingsScreen(model: SettingsModel, onMembers: (Workspace) -> Unit, modifie
 
     UiScreen(stringResource(Res.string.settings), modifier) {
         UiPage {
-            val refused = state.refused ?: task.refused.takeIf { open == Open.Nothing }
-            refused?.let {
-                UiNotice(reasonText(it.key), tone = if (it.key == "offline") Tone.Neutral else Tone.Danger) {
+            val problem = task.refused?.key.takeIf { open == Open.Nothing } ?: state.problem
+            problem?.let {
+                UiNotice(reasonText(it), tone = if (it == "offline") Tone.Neutral else Tone.Danger) {
                     UiButton(stringResource(Shared.string.try_again), {
                         model.task.forget()
                         model.tryAgain()
@@ -88,7 +88,7 @@ fun SettingsScreen(model: SettingsModel, onMembers: (Workspace) -> Unit, modifie
             UiCard(title = stringResource(Res.string.you)) {
                 val user = state.user
                 if (user == null) {
-                    if (state.refused == null) LoadingRow() else UiRow(stringResource(Res.string.unknown))
+                    if (state.problem == null) LoadingRow() else UiRow(stringResource(Res.string.unknown))
                 } else {
                     UiRow(user.name, detail = user.email, onClick = { show(Open.Name) }) { UiIcon(Icons.ChevronRight) }
                 }
@@ -204,7 +204,7 @@ private fun Workspaces(model: SettingsModel, onClose: () -> Unit, onNew: () -> U
                 if (index > 0) UiDivider()
                 val on = workspace.id == current?.id
                 UiRow(workspace.name, detail = workspace.kind(), chosen = on, onClick = {
-                    model.workspace.choose(workspace.id)
+                    model.choose(workspace.id)
                     onClose()
                 }) { if (on) UiIcon(Icons.Check, color = Ui.colors.accentText) }
             }

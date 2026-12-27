@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import app.foundation.proto.note_drafts.EditDraft
 import app.foundation.proto.notes.CreateNote
 import app.foundation.proto.notes.DeleteNote
 import app.foundation.proto.notes.Deleted
@@ -26,6 +27,7 @@ import app.foundation.proto.sync.SyncStatus
 import app.foundation.proto.workspaces.ListRequest
 import app.foundation.proto.workspaces.Workspace
 import app.foundation.proto.workspaces.WorkspaceList
+import app.foundation.testing.FakeDrafts
 import app.foundation.testing.FakeServer
 import app.foundation.testing.Size
 import app.foundation.testing.pictures
@@ -46,14 +48,15 @@ class AppTest {
         on<CreateNote>("notes/Create") { asked ->
             Note(id = asked.id, title = asked.title, body = asked.body, workspace_id = "w").also {
                 notes[it.id] = it
-                changed("notes")
+                changed()
             }
         }
         on<DeleteNote>("notes/Delete") {
             notes -= it.id
-            changed("notes")
+            changed()
             Deleted(id = it.id)
         }
+        FakeDrafts(this)
         status(SyncStatus(signed_in = true, online = true))
     }
 
@@ -99,7 +102,7 @@ class AppTest {
             seen("Shopping").assertIsDisplayed()
             onNodeWithText("Garden").assertDoesNotExist()
             seen("Undo").assertIsDisplayed()
-            assertEquals("Garden", server.asked<CreateNote>().single().title)
+            assertEquals("Garden", server.asked<EditDraft>().last().title)
         }
     }
 

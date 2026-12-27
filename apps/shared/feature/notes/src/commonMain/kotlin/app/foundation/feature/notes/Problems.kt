@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,9 +46,9 @@ import org.jetbrains.compose.resources.stringResource
 class NoteProblem(val id: Long, val key: String, val workspaceId: String, val note: Note?, val ofNotes: Boolean)
 
 class ProblemsModel(private val driver: Driver) : ViewModel() {
-    val problems: StateFlow<List<NoteProblem>?> = driver.status.map { it.problems }.distinctUntilChanged()
-        .map {
-            driver.sync.problems().items.map { problem ->
+    val problems: StateFlow<List<NoteProblem>?> = driver.sync.watchProblems()
+        .map { report ->
+            report.answer?.items?.map { problem ->
                 val ofNotes = problem.feature == "notes"
                 val note = problem.record.takeIf { ofNotes && it.size > 0 }?.let(Note.ADAPTER::decode)
                 NoteProblem(problem.id, problem.key, problem.workspace_id, note, ofNotes)

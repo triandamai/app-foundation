@@ -98,7 +98,7 @@ private class World(var role: Role = Role.ROLE_OWNER) {
 
     private fun add(workspace: Workspace) = workspace.also {
         workspaces += it
-        server.changed("workspaces")
+        server.changed()
     }
 }
 
@@ -210,6 +210,29 @@ class SettingsTest {
         screenTest(screen = { Settings(world) }) {
             onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
             onNodeWithText("Only you").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `offline, what needs a connection says so`() {
+        world.server.on<InviteRequest>("workspaces/Invite") { throw Refused("offline") }
+        screenTest(screen = { Members(world) }) {
+            onNodeWithContentDescription("Invite someone").performClick()
+            onNode(hasSetTextAction()).performTextInput("dewi@example.com")
+            press("Send invitation")
+            onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `members appear when they are known again`() {
+        world.server.on<MembersRequest>("workspaces/Members") { throw Refused("offline") }
+        screenTest(screen = { Members(world) }) {
+            onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+            world.server.on<MembersRequest>("workspaces/Members") { MemberList(world.members.toList()) }
+            world.server.changed()
+            onNodeWithText("Budi Santoso").assertIsDisplayed()
+            onNodeWithText("Try again").assertDoesNotExist()
         }
     }
 

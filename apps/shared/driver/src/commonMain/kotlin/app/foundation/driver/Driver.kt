@@ -3,21 +3,17 @@ package app.foundation.driver
 import app.foundation.proto.ProtoCalls
 import app.foundation.proto.accounts.AccountsClient
 import app.foundation.proto.accounts.NewDevice
+import app.foundation.proto.note_drafts.NoteDraftsClient
 import app.foundation.proto.notes.NotesClient
-import app.foundation.proto.sync.Event
 import app.foundation.proto.sync.SyncClient
 import app.foundation.proto.sync.SyncStatus
 import app.foundation.proto.workspaces.WorkspacesClient
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 
 /**
- * Everything screens can ask for. Requests throw [Refused].
+ * Everything screens can ask for. A command returns once it's saved on this device, or done by the
+ * server if it can't wait, and throws [Refused] otherwise. What a screen shows comes from the
+ * `watch` functions, which report again after every change.
  *
  * Add a line here for each new feature.
  */
@@ -30,29 +26,11 @@ class Driver(
 ) {
     val accounts = AccountsClient(calls)
     val workspaces = WorkspacesClient(calls)
+    val noteDrafts = NoteDraftsClient(calls)
     val notes = NotesClient(calls)
     val sync = SyncClient(calls)
 
     val status: StateFlow<SyncStatus> get() = reported.status
-
-    /** Emits now and whenever data of the feature may have changed, here or on another device. Read it again then. */
-    fun changes(feature: String): Flow<Unit> = reported.changes(feature)
-}
-
-/** What the SDK reports. It never loses that something changed, though several changes may arrive as one. */
-class Events {
-    private val lastStatus = MutableStateFlow(SyncStatus())
-    private val revisions = MutableStateFlow(emptyMap<String, Long>())
-
-    internal val status = lastStatus.asStateFlow()
-
-    fun tell(event: Event) {
-        event.status?.let { lastStatus.value = it }
-        event.data_?.let { data -> revisions.update { it + (data.feature to (it[data.feature] ?: 0) + 1) } }
-    }
-
-    internal fun changes(feature: String): Flow<Unit> =
-        revisions.map { it[feature] ?: 0 }.distinctUntilChanged().map { }
 }
 
 /** The request wasn't done. [key] says why, such as `offline`. Never show it: use its text. */

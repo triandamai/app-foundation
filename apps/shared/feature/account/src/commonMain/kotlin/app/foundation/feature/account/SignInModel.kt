@@ -60,18 +60,9 @@ class SignInModel(private val driver: Driver) : ViewModel() {
     private var visit: Job? = null
 
     init {
-        viewModelScope.launch { askForGoogle() }
-    }
-
-    private suspend fun askForGoogle() {
-        while (true) {
-            try {
-                val page = driver.accounts.options().google_page
-                return mutable.update { it.copy(googlePage = page.ifEmpty { null }) }
-            } catch (refused: Refused) {
-                // Without a connection nobody can sign in, so this can wait for it as well.
-                if (refused.key != "offline") return
-                delay(5_000)
+        viewModelScope.launch {
+            driver.accounts.watchOptions().collect { report ->
+                report.answer?.let { options -> mutable.update { it.copy(googlePage = options.google_page.ifEmpty { null }) } }
             }
         }
     }

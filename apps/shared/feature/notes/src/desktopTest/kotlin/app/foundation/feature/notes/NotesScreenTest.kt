@@ -59,7 +59,7 @@ private fun Open(fake: FakeNotes, id: String) {
     val (current, scope) = current(fake) to rememberCoroutineScope()
     val list = remember { NotesModel(fake.server.driver, current) }
     Box {
-        NoteScreen(remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) }, list::delete, {}, {})
+        NoteScreen(remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) }, { list.delete(id) }, {}, {})
         NotesToast(list)
     }
 }

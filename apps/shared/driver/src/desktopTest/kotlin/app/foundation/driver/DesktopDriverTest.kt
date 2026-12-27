@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 
 class DesktopDriverTest {
@@ -24,6 +25,7 @@ class DesktopDriverTest {
             assertEquals(false, it.driver.status.value.signed_in)
             assertEquals("signed_out", assertFailsWith<Refused> { it.driver.notes.list(workspaceId = "x") }.key)
             assertEquals("offline", assertFailsWith<Refused> { it.driver.accounts.sendCode("a@example.com", "en") }.key)
+            assertEquals("signed_out", it.driver.notes.watchList(workspaceId = "x").first().problem)
         }
     }
 

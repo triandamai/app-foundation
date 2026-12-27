@@ -14,6 +14,7 @@ import app.foundation.proto.sync.SyncStatus
 import app.foundation.proto.workspaces.ListRequest
 import app.foundation.proto.workspaces.Workspace
 import app.foundation.proto.workspaces.WorkspaceList
+import app.foundation.testing.FakeDrafts
 import app.foundation.testing.FakeServer
 
 /** Notes as the SDK would keep them. */
@@ -36,23 +37,24 @@ class FakeNotes(vararg notes: Note) {
         }
         server.on<DeleteNote>("notes/Delete") {
             deleted[it.id] = this.notes.remove(it.id)!!
-            server.changed("notes")
+            server.changed()
             Deleted(id = it.id)
         }
         server.on<RestoreNote>("notes/Restore") { put(deleted.getValue(it.id)) }
+        FakeDrafts(server)
         server.status(SyncStatus(signed_in = true, online = true))
     }
 
     fun put(note: Note): Note {
         notes[note.id] = note.copy(workspace_id = "w")
-        server.changed("notes")
+        server.changed()
         return notes.getValue(note.id)
     }
 
     /** Someone else's edit, or null for a deletion. */
     fun elsewhere(id: String, title: String?) {
         if (title == null) notes.remove(id) else notes[id] = notes.getValue(id).let { it.copy(title = title, version = it.version + 1) }
-        server.changed("notes")
+        server.changed()
     }
 }
 
