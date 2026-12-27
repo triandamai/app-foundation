@@ -6,6 +6,8 @@ description: How the Rust client SDK for the apps works. Use when adding a featu
 # Client SDK in Rust
 
 ## How it works
+This is the short version. `docs/how-sync-works.md` in this repo has retries, signals, conflicts and pages.
+
 The SDK holds all logic. Screens send commands with the same messages as the server, and show what the SDK reports.
 
 | Kotlin uses | What happens |

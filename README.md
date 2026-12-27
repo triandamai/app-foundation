@@ -50,6 +50,7 @@ For Android and iOS, open `apps/` in Android Studio or `apps/iosApp/iosApp.xcode
 
 ## Work on it
 - [Adding a feature](docs/adding-a-feature.md), by hand or with the optional script
+- [How sync works](docs/how-sync-works.md): retries, live updates, conflicts and pages
 - [Deploying](docs/deploying.md): tags, secrets and settings
 - [AGENTS.md](AGENTS.md): how we work, the rules and every command
 - [DESIGN.md](DESIGN.md): color, type, spacing, motion and words
