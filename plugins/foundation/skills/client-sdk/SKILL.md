@@ -46,6 +46,7 @@ Copy `sdk/features/notes`. Implement the generated handler, `Stored`, and `Featu
 - A change is applied only if its version is newer, in the same transaction as the place in the log.
 - Never write a second task that applies changes. The one in `sync.rs` relies on being alone.
 - Never log tokens, or the content of records.
+- Release the server before the apps. An app with a feature the server doesn't have yet waits, and syncs nothing until it does.
 - Leaving a workspace or signing out really erases the data. Tests look for it in the files.
 - A released migration in `store.rs` is never edited. Add another.
 
