@@ -37,5 +37,16 @@
     <string name="reason_deleted">Ada yang menghapus ini sebelum kamu.</string>
     <string name="reason_already_member">Orang ini sudah ada di ruang kerja.</string>
     <string name="reason_last_owner">Ruang kerja harus punya pemilik. Jadikan orang lain pemilik dulu.</string>
+    <string name="reason_files_off">Server ini belum menerima file.</string>
+    <string name="reason_file_empty">File ini kosong. Pilih yang lain.</string>
+    <string name="reason_file_too_large">File ini terlalu besar. Pilih yang lebih kecil.</string>
+    <string name="reason_workspace_full">Ruang kerja penuh. Hapus file yang tidak dipakai lagi, lalu coba lagi.</string>
+    <string name="reason_too_many_files">Tidak bisa menambah file lagi di sini. Hapus satu dulu.</string>
+    <string name="reason_file_unreadable">File ini tidak bisa dibaca. Pilih sekali lagi.</string>
+    <string name="reason_file_missing">File ini sudah tidak ada di perangkat ini. Hapus lalu tambahkan lagi.</string>
+    <string name="reason_file_not_ready">File ini masih dikirim dari perangkat lain.</string>
+    <string name="reason_upload_failed">File tidak terkirim. Coba lagi.</string>
+    <string name="reason_device_full">Perangkat ini penuh. Kosongkan sebagian ruang, lalu coba lagi.</string>
+    <string name="reason_no_app">Tidak ada aplikasi di perangkat ini yang bisa membuka file ini.</string>
     <string name="reason_other">Ada yang salah. Coba lagi sebentar lagi.</string>
 </resources>

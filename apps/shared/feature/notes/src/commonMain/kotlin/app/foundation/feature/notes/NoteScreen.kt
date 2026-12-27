@@ -21,11 +21,16 @@ import app.foundation.designsystem.UiSkeleton
 import app.foundation.designsystem.UiWriting
 import app.foundation.designsystem.reasonText
 import app.foundation.feature.notes.resources.*
+import app.foundation.files.AddFilesButton
+import app.foundation.files.FileList
+import app.foundation.files.FilesModel
+import app.foundation.files.FilesToast
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun NoteScreen(
     model: NoteModel,
+    files: FilesModel,
     onDelete: () -> Unit,
     onOpen: (String) -> Unit,
     /** Null where the list is beside it. */
@@ -40,7 +45,10 @@ fun NoteScreen(
             if (!state.loading && !draft.gone) {
                 UiIconButton(Icons.Pin, stringResource(Res.string.pin), model::pin, selected = draft.pinned)
             }
-            if (draft.exists) UiIconButton(Icons.Trash, stringResource(Res.string.delete), onDelete)
+            if (draft.exists) {
+                AddFilesButton(files)
+                UiIconButton(Icons.Trash, stringResource(Res.string.delete), onDelete)
+            }
         },
     ) {
         when {
@@ -64,7 +72,10 @@ fun NoteScreen(
                 (state.problem ?: draft.problem.ifEmpty { null })?.let { UiNotice(reasonText(it)) }
                 UiWriting(stringResource(Res.string.title), draft.title, model::title, large = true)
                 UiWriting(stringResource(Res.string.write), draft.body, model::body, Modifier.heightIn(min = 240.dp))
+                // Those of a note that is gone went with it.
+                if (!draft.gone) FileList(files)
             }
         }
+        FilesToast(files)
     }
 }

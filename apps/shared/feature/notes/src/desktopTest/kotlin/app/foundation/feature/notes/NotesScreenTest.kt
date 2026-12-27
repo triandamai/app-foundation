@@ -19,6 +19,7 @@ import app.foundation.driver.CurrentWorkspace
 import app.foundation.designsystem.Toast
 import app.foundation.designsystem.UiToast
 import app.foundation.driver.Refused
+import app.foundation.files.FilesModel
 import app.foundation.proto.notes.CreateNote
 import app.foundation.proto.notes.ListNotes
 import app.foundation.proto.notes.Note
@@ -33,6 +34,7 @@ import app.foundation.proto.sync.SyncStatus
 import app.foundation.testing.FakeServer
 import app.foundation.testing.pictures
 import app.foundation.testing.screenTest
+import app.foundation.testing.transfer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -59,7 +61,13 @@ private fun Open(fake: FakeNotes, id: String) {
     val (current, scope) = current(fake) to rememberCoroutineScope()
     val list = remember { NotesModel(fake.server.driver, current) }
     Box {
-        NoteScreen(remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) }, { list.delete(id) }, {}, {})
+        NoteScreen(
+            remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) },
+            remember { FilesModel(fake.server.driver, current, "notes", id) },
+            { list.delete(id) },
+            {},
+            {},
+        )
         NotesToast(list)
     }
 }
@@ -163,6 +171,9 @@ class NotesScreenTest {
             fresh.elsewhere("1", "Groceries")
             onNodeWithText("Keep mine").assertIsDisplayed()
         }
+        pictures("note-files", screen = {
+            Open(remember { FakeNotes(MILK).also { it.files.put(transfer("f", "recipe.pdf")) } }, "1")
+        }) { onNodeWithText("recipe.pdf").assertIsDisplayed() }
         pictures("note-deleted", screen = { Open(remember { FakeNotes(MILK) }, "1") }) { onNodeWithContentDescription("Delete").performClick() }
         pictures("problems", language = "id", screen = { ProblemsScreen(remember { ProblemsModel(problems().driver) }, {}) })
     }

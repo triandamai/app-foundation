@@ -34,6 +34,8 @@ class FakeServer : ProtoCalls {
     /** Gets the address that was opened, and gives what it sends back. */
     var website: suspend (address: String) -> Map<String, String>? = { null }
 
+    val files = FakeFiles()
+
     val driver = Driver(
         calls = this,
         reported = events,
@@ -47,6 +49,7 @@ class FakeServer : ProtoCalls {
         browser = object : Browser {
             override suspend fun visit(page: (to: String) -> String) = website(page("app"))
         },
+        files = files,
     )
 
     init {

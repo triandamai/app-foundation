@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import app.foundation.app.App
 import app.foundation.driver.RunningDriver
 import app.foundation.driver.cameBack
+import app.foundation.driver.canChooseFiles
 import app.foundation.driver.startAndroidDriver
 
 class FoundationApplication : Application() {
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        canChooseFiles()
         setContent { App(running.driver) }
     }
 

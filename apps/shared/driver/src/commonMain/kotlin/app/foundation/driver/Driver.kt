@@ -3,6 +3,7 @@ package app.foundation.driver
 import app.foundation.proto.ProtoCalls
 import app.foundation.proto.accounts.AccountsClient
 import app.foundation.proto.accounts.NewDevice
+import app.foundation.proto.file_transfers.FileTransfersClient
 import app.foundation.proto.note_drafts.NoteDraftsClient
 import app.foundation.proto.notes.NotesClient
 import app.foundation.proto.sync.SyncClient
@@ -23,9 +24,11 @@ class Driver(
     val device: NewDevice,
     val preferences: Preferences,
     val browser: Browser,
+    val files: Files,
 ) {
     val accounts = AccountsClient(calls)
     val workspaces = WorkspacesClient(calls)
+    val fileTransfers = FileTransfersClient(calls)
     val noteDrafts = NoteDraftsClient(calls)
     val notes = NotesClient(calls)
     val sync = SyncClient(calls)

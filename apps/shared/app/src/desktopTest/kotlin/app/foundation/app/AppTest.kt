@@ -29,6 +29,7 @@ import app.foundation.proto.workspaces.Workspace
 import app.foundation.proto.workspaces.WorkspaceList
 import app.foundation.testing.FakeDrafts
 import app.foundation.testing.FakeServer
+import app.foundation.testing.FakeTransfers
 import app.foundation.testing.Size
 import app.foundation.testing.pictures
 import app.foundation.testing.screenTest
@@ -57,6 +58,7 @@ class AppTest {
             Deleted(id = it.id)
         }
         FakeDrafts(this)
+        FakeTransfers(this)
         status(SyncStatus(signed_in = true, online = true))
     }
 

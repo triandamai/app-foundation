@@ -20,7 +20,9 @@ class DesktopDriverTest {
     @Test
     fun `refusals from the SDK arrive with their reason`() = runTest {
         val secrets = FileSecrets(folder.resolve("secrets"))
-        val running = startDriver("http://localhost:1", folder.path, secrets, NewDevice(), FilePreferences(folder.resolve("p")), DesktopBrowser())
+        val running = startDriver(
+            "http://localhost:1", folder.path, secrets, NewDevice(), FilePreferences(folder.resolve("p")), DesktopBrowser(), desktopFiles(),
+        )
         running.use {
             assertEquals(false, it.driver.status.value.signed_in)
             assertEquals("signed_out", assertFailsWith<Refused> { it.driver.notes.list(workspaceId = "x") }.key)

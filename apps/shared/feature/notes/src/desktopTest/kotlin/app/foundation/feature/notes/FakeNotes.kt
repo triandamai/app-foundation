@@ -16,11 +16,13 @@ import app.foundation.proto.workspaces.Workspace
 import app.foundation.proto.workspaces.WorkspaceList
 import app.foundation.testing.FakeDrafts
 import app.foundation.testing.FakeServer
+import app.foundation.testing.FakeTransfers
 
 /** Notes as the SDK would keep them. */
 class FakeNotes(vararg notes: Note) {
     val server = FakeServer()
     val notes = notes.associateBy { it.id }.toMutableMap()
+    val files = FakeTransfers(server)
     private val deleted = mutableMapOf<String, Note>()
 
     init {

@@ -40,7 +40,7 @@ pub struct TransferRequest {
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Transfer {
     #[prost(message, optional, tag = "1")]
-    pub file: ::core::option::Option<crate::files::StoredFile>,
+    pub stored: ::core::option::Option<crate::files::StoredFile>,
     #[prost(enumeration = "TransferState", tag = "2")]
     pub state: i32,
     /// While it is uploading or downloading.

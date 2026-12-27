@@ -116,7 +116,7 @@ impl<'a> Screen<'a> {
 }
 
 fn id(transfer: &Transfer) -> String {
-    transfer.file.as_ref().unwrap().id.clone()
+    transfer.stored.as_ref().unwrap().id.clone()
 }
 
 /// Leaves no room in the workspace, which a device can't know.

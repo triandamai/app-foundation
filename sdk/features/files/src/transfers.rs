@@ -207,7 +207,7 @@ impl FileTransfers {
         };
         Ok(Transfer {
             here: place.file().exists(),
-            file: Some(file),
+            stored: Some(file),
             state: state.into(),
             percent: percent as i32,
             problem,

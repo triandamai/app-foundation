@@ -20,6 +20,7 @@ fun startDesktopDriver(serverUrl: String, folder: File): RunningDriver {
         device = NewDevice(name = computerName(), platform = platformName()),
         preferences = FilePreferences(folder.resolve("preferences.properties")),
         browser = DesktopBrowser(),
+        files = desktopFiles(),
     )
 }
 

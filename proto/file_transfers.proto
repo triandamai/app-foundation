@@ -63,7 +63,7 @@ enum TransferState {
 }
 
 message Transfer {
-  foundation.files.v1.StoredFile file = 1;
+  foundation.files.v1.StoredFile stored = 1;
   TransferState state = 2;
   // While it is uploading or downloading.
   int32 percent = 3;

@@ -37,10 +37,9 @@ public class Transfer(
     tag = 1,
     adapter = "app.foundation.proto.files.StoredFile#ADAPTER",
     label = WireField.Label.OMIT_IDENTITY,
-    declaredName = "file",
     schemaIndex = 0,
   )
-  public val file_: StoredFile? = null,
+  public val stored: StoredFile? = null,
   @field:WireField(
     tag = 2,
     adapter = "app.foundation.proto.file_transfers.TransferState#ADAPTER",
@@ -101,7 +100,7 @@ public class Transfer(
     if (other === this) return true
     if (other !is Transfer) return false
     if (unknownFields != other.unknownFields) return false
-    if (file_ != other.file_) return false
+    if (stored != other.stored) return false
     if (state != other.state) return false
     if (percent != other.percent) return false
     if (problem != other.problem) return false
@@ -114,7 +113,7 @@ public class Transfer(
     var result = super.hashCode
     if (result == 0) {
       result = unknownFields.hashCode()
-      result = result * 37 + (file_?.hashCode() ?: 0)
+      result = result * 37 + (stored?.hashCode() ?: 0)
       result = result * 37 + state.hashCode()
       result = result * 37 + percent.hashCode()
       result = result * 37 + problem.hashCode()
@@ -127,7 +126,7 @@ public class Transfer(
 
   override fun toString(): String {
     val result = mutableListOf<String>()
-    if (file_ != null) result += """file_=$file_"""
+    if (stored != null) result += """stored=$stored"""
     result += """state=$state"""
     result += """percent=$percent"""
     result += """problem=${sanitize(problem)}"""
@@ -137,14 +136,14 @@ public class Transfer(
   }
 
   public fun copy(
-    file_: StoredFile? = this.file_,
+    stored: StoredFile? = this.stored,
     state: TransferState = this.state,
     percent: Int = this.percent,
     problem: String = this.problem,
     here: Boolean = this.here,
     preview_path: String = this.preview_path,
     unknownFields: ByteString = this.unknownFields,
-  ): Transfer = Transfer(file_, state, percent, problem, here, preview_path, unknownFields)
+  ): Transfer = Transfer(stored, state, percent, problem, here, preview_path, unknownFields)
 
   public companion object {
     @JvmField
@@ -158,8 +157,8 @@ public class Transfer(
     ) {
       override fun encodedSize(`value`: Transfer): Int {
         var size = value.unknownFields.size
-        if (value.file_ != null) {
-          size += StoredFile.ADAPTER.encodedSizeWithTag(1, value.file_)
+        if (value.stored != null) {
+          size += StoredFile.ADAPTER.encodedSizeWithTag(1, value.stored)
         }
         if (value.state != app.foundation.proto.file_transfers.TransferState.TRANSFER_STATE_UNSPECIFIED) {
           size += TransferState.ADAPTER.encodedSizeWithTag(2, value.state)
@@ -180,8 +179,8 @@ public class Transfer(
       }
 
       override fun encode(writer: ProtoWriter, `value`: Transfer) {
-        if (value.file_ != null) {
-          StoredFile.ADAPTER.encodeWithTag(writer, 1, value.file_)
+        if (value.stored != null) {
+          StoredFile.ADAPTER.encodeWithTag(writer, 1, value.stored)
         }
         if (value.state != app.foundation.proto.file_transfers.TransferState.TRANSFER_STATE_UNSPECIFIED) {
           TransferState.ADAPTER.encodeWithTag(writer, 2, value.state)
@@ -218,13 +217,13 @@ public class Transfer(
         if (value.state != app.foundation.proto.file_transfers.TransferState.TRANSFER_STATE_UNSPECIFIED) {
           TransferState.ADAPTER.encodeWithTag(writer, 2, value.state)
         }
-        if (value.file_ != null) {
-          StoredFile.ADAPTER.encodeWithTag(writer, 1, value.file_)
+        if (value.stored != null) {
+          StoredFile.ADAPTER.encodeWithTag(writer, 1, value.stored)
         }
       }
 
       override fun decode(reader: ProtoReader): Transfer {
-        var file_: StoredFile? = null
+        var stored: StoredFile? = null
         var state: TransferState = TransferState.TRANSFER_STATE_UNSPECIFIED
         var percent: Int = 0
         var problem: String = ""
@@ -240,7 +239,7 @@ public class Transfer(
             }
           }
           when (tag) {
-            1 -> file_ = decodeMessageOrMerge(StoredFile.ADAPTER, reader, file_)
+            1 -> stored = decodeMessageOrMerge(StoredFile.ADAPTER, reader, stored)
             2 -> try {
               state = TransferState.ADAPTER.decode(reader)
             } catch (e: ProtoAdapter.EnumConstantNotFoundException) {
@@ -254,7 +253,7 @@ public class Transfer(
           }
         }
         return Transfer(
-          file_ = file_,
+          stored = stored,
           state = state,
           percent = percent,
           problem = problem,
@@ -265,7 +264,7 @@ public class Transfer(
       }
 
       override fun redact(`value`: Transfer): Transfer = value.copy(
-        file_ = value.file_?.let(StoredFile.ADAPTER::redact),
+        stored = value.stored?.let(StoredFile.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

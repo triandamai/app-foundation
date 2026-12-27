@@ -29,13 +29,14 @@ internal fun startDriver(
     device: NewDevice,
     preferences: Preferences,
     browser: Browser,
+    files: Files,
 ): RunningDriver {
     val events = Events()
     val listener = object : EventListener {
         override fun onEvent(event: ByteArray) = events.tell(Event.ADAPTER.decode(event))
     }
     val sdk = Sdk(serverUrl, folder, secrets, listener)
-    return RunningDriver(Driver(SdkCalls(sdk, events), events, device, preferences, browser), sdk)
+    return RunningDriver(Driver(SdkCalls(sdk, events), events, device, preferences, browser, files), sdk)
 }
 
 @OptIn(ExperimentalUuidApi::class)
