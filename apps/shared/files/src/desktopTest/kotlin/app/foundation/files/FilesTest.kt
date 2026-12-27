@@ -6,7 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,6 +56,20 @@ class FilesTest {
     }
 
     private val server = server()
+
+    @Test
+    fun `a screen reader finds each choice by itself, and nothing else to press`() {
+        FakeTransfers(server)
+        server.files.photosApart = true
+        screenTest(screen = { Screen(server) }) {
+            onNodeWithContentDescription("Attach files").performClick()
+            seen("Photos and videos")
+            val inside = onAllNodes(hasClickAction() and hasAnyAncestor(isDialog()))
+            inside.assertCountEquals(3)
+            onNodeWithText("Attach files").performClick()
+            onNodeWithText("Photos and videos").assertIsDisplayed()
+        }
+    }
 
     @Test
     fun `files are added, and a bad one doesn't stop the others`() {

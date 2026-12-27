@@ -3,6 +3,9 @@ package app.foundation.designsystem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.DialogProperties
 import platform.Foundation.NSLocale
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.preferredLanguages
@@ -16,6 +19,17 @@ internal actual fun prefersReducedMotion(): Boolean = UIAccessibilityIsReduceMot
 // Follows the system's theme. The app is drawn below the bar, which adapts by itself.
 @Composable
 internal actual fun SystemBars(dark: Boolean) = Unit
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal actual val wholeScreen = DialogProperties(
+    usePlatformDefaultWidth = false,
+    usePlatformInsets = false,
+    useSoftwareKeyboardInset = false,
+    scrimColor = Color.Transparent,
+)
+
+@Composable
+internal actual fun NoSystemScrim() = Unit
 
 actual object AppLanguage {
     private const val KEY = "AppleLanguages"
