@@ -41,7 +41,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `infra/` | Postgres, Redis, the broker and a test mailbox for development | Ready |
 | `sdk/` | Rust client SDK: works offline and syncs. See its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
 | `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
-| `web/` | Svelte website | Step 5 |
+| `web/` | Svelte website on Cloudflare Workers. See its [skill](plugins/foundation/skills/svelte-ui/SKILL.md) | Ready |
 
 ## Commands
 | Command | Does |
@@ -55,6 +55,9 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `cd backend && cp .env.example .env && cargo run` | Runs the server on port 8090. Emails are at `localhost:8026` |
 | `cd apps && ./gradlew desktopTest` | Tests the apps and draws every screen. Needs Java 17, Rust and the Android SDK |
 | `cd apps && ./gradlew :desktopApp:run` | Runs the desktop app against the local server |
+| `cd web && npm run dev` | Runs the website on port 5180 against the local server. All components are at `/ds` |
+| `cd web && npm test && npm run check` | Tests the website's logic, design rules and types |
+| `cd web && npm run build && npm run test:e2e` | Tests it in a browser against the running server, and draws every screen |
 | `node scripts/tokens.mjs` | Copies the website's colors and sizes to the apps |
 | `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |
 | `scripts/pr-base.sh` | Prints the staging branch in use |

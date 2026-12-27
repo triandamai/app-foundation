@@ -81,3 +81,16 @@ class OrdersModel(private val driver: Driver, workspace: CurrentWorkspace) : Vie
 ```
 
 Add the typed client to `Driver.kt`, the module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`, the model to `Parts.kt`, and the screen to `Routes.kt` and `App.kt`.
+
+## 9. Show it on the website
+Create `web/src/lib/features/orders/` and `web/src/routes/(app)/orders/`, modelled on the ones for `notes`. The [Svelte skill](../plugins/foundation/skills/svelte-ui/SKILL.md) explains the parts.
+
+```ts
+export const load: PageLoad = async ({ fetch, parent, depends }) => {
+	depends('live:changes');
+	const { workspace } = await parent();
+	return { orders: await maybe(reads(Orders, fetch).list({ workspaceId: workspace.id })) };
+};
+```
+
+Add the service to `web/src/lib/api/services.ts`, the texts to both files in `web/src/lib/i18n`, and the place to `web/src/routes/(app)/+layout.svelte`.
