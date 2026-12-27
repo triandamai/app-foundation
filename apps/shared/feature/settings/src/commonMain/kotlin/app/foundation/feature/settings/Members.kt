@@ -119,15 +119,20 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
     val workspace by model.workspace.collectAsStateWithLifecycle()
     var inviting by rememberSaveable { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Asking?>(null) }
+    val invite = { open: Boolean ->
+        model.task.forget()
+        inviting = open
+    }
+    val ask = { what: Asking? ->
+        model.task.forget()
+        asking = what
+    }
     val role = workspace?.role ?: Role.ROLE_MEMBER
     val manages = role == Role.ROLE_ADMIN || role == Role.ROLE_OWNER
 
     UiScreen(stringResource(Res.string.members), onBack = onBack, actions = {
         if (manages) {
-            UiIconButton(Icons.Plus, stringResource(Res.string.invite), {
-                model.task.forget()
-                inviting = true
-            })
+            UiIconButton(Icons.Plus, stringResource(Res.string.invite), { invite(true) })
         }
     }) {
         UiPage {
@@ -150,10 +155,7 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
                     if (index > 0) UiDivider()
                     // An owner can only be changed by another owner, and nobody changes themself.
                     val changeable = manages && member.user_id != state.myId && (role == Role.ROLE_OWNER || member.role != Role.ROLE_OWNER)
-                    val change = {
-                        model.task.forget()
-                        asking = Asking.Change(member)
-                    }
+                    val change = { ask(Asking.Change(member)) }
                     UiRow(member.name, detail = member.email, onClick = change.takeIf { changeable }) {
                         UiBadge(member.role.text())
                         if (changeable) UiIcon(Icons.ChevronRight)
@@ -173,27 +175,24 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
                     }
                 }
             }
-            UiButton(stringResource(Res.string.leave), {
-                model.task.forget()
-                asking = Asking.Leave
-            }, Modifier.fillMaxWidth(), ButtonKind.Secondary)
+            UiButton(stringResource(Res.string.leave), { ask(Asking.Leave) }, Modifier.fillMaxWidth(), ButtonKind.Secondary)
         }
     }
 
-    if (inviting) Invite(model, task) { inviting = false }
+    if (inviting) Invite(model, task) { invite(false) }
     when (val now = asking) {
         null -> Unit
         is Asking.Leave -> Confirm(
             stringResource(Res.string.leave_title, workspace?.name.orEmpty()), stringResource(Res.string.leave_text),
-            stringResource(Res.string.leave_short), task, { asking = null },
+            stringResource(Res.string.leave_short), task, { ask(null) },
         ) { model.leave(onBack) }
-        is Asking.Change -> Change(now.member, role, task, { asking = null }, { asking = Asking.Remove(now.member) }) {
-            model.changeRole(now.member, it) { asking = null }
+        is Asking.Change -> Change(now.member, role, task, { ask(null) }, { ask(Asking.Remove(now.member)) }) {
+            model.changeRole(now.member, it) { ask(null) }
         }
         is Asking.Remove -> Confirm(
             stringResource(Res.string.remove_title, now.member.name), stringResource(Res.string.remove_text),
-            stringResource(Res.string.remove_short), task, { asking = null },
-        ) { model.remove(now.member) { asking = null } }
+            stringResource(Res.string.remove_short), task, { ask(null) },
+        ) { model.remove(now.member) { ask(null) } }
     }
 }
 

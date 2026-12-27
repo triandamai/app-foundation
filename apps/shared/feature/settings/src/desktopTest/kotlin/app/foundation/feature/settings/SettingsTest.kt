@@ -141,6 +141,25 @@ class SettingsTest {
     }
 
     @Test
+    fun `what was wrong in a dialog is gone when it is closed`() = screenTest(screen = { Settings(world) }) {
+        world.server.on<UpdateMeRequest>("accounts/UpdateMe") { throw Refused("name_too_long", mapOf("field" to "name")) }
+        onNodeWithText("ayu@example.com").performClick()
+        press("Save")
+        onNodeWithText("Use a shorter name.").assertIsDisplayed()
+        press("Cancel")
+        onNodeWithText("Use a shorter name.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `what was wrong with leaving is gone when the question is closed`() = screenTest(screen = { Members(world) }) {
+        press("Leave workspace")
+        press("Leave")
+        onNodeWithText("A workspace needs an owner. Make someone else the owner first.").assertIsDisplayed()
+        press("Cancel")
+        onNodeWithText("A workspace needs an owner. Make someone else the owner first.").assertDoesNotExist()
+    }
+
+    @Test
     fun `signs out another device`() = screenTest(screen = { Settings(world) }) {
         onNodeWithContentDescription("Sign out Pixel 10").performScrollTo().performClick()
         onNodeWithText("Pixel 10").assertDoesNotExist()

@@ -114,7 +114,7 @@ fun SettingsScreen(model: SettingsModel, onMembers: (Workspace) -> Unit, modifie
         }
     }
 
-    val close = { open = Open.Nothing }
+    val close = { show(Open.Nothing) }
     when (open) {
         Open.Nothing -> Unit
         Open.Name -> NameDialog(
