@@ -2,6 +2,7 @@ import { create, toBinary, type DescMessage, type MessageInitShape } from '@bufb
 import { beforeEach, expect, test } from 'vitest';
 import { GoogleConfirmedSchema, GooglePageSchema, SessionSchema, SignInOptionsSchema } from '$proto/accounts_pb.ts';
 import { ErrorBodySchema } from '$proto/common_pb.ts';
+import { APP_SCHEME } from '../app.ts';
 import { finish, googleIsOn, start } from './google.ts';
 
 const reply = <S extends DescMessage>(schema: S, value: MessageInitShape<S>, status = 200) => new Response(toBinary(schema, create(schema, value)) as BodyInit, { status });
@@ -54,7 +55,7 @@ test('this browser is signed in, and the cookie of the trip is gone', async () =
 });
 
 test('an app gets the code at its own address, and this browser stays signed out', async () => {
-	for (const [query, address] of [['to=app', 'app.foundation://google?code=ours'], ['to=50123', 'http://127.0.0.1:50123/?code=ours']] as const) {
+	for (const [query, address] of [['to=app', `${APP_SCHEME}://google?code=ours`], ['to=50123', 'http://127.0.0.1:50123/?code=ours']] as const) {
 		const { jar, visit, state } = await begin(`${query}&challenge=abc`);
 		expect(to(await finish(visit, back(state), ''))).toBe(address);
 		expect(jar.size).toBe(0);
@@ -84,7 +85,7 @@ test('changing your mind is not a problem', async () => {
 	const web = await begin();
 	expect(to(await finish(web.visit, back(web.state, 'error=access_denied'), ''))).toBe('/sign-in');
 	const app = await begin('to=app&challenge=abc');
-	expect(to(await finish(app.visit, back(app.state, 'error=access_denied'), ''))).toBe('app.foundation://google?problem=cancelled');
+	expect(to(await finish(app.visit, back(app.state, 'error=access_denied'), ''))).toBe(`${APP_SCHEME}://google?problem=cancelled`);
 });
 
 test('a refusal is told where it was started', async () => {
@@ -92,7 +93,7 @@ test('a refusal is told where it was started', async () => {
 	const web = await begin();
 	expect(to(await finish(web.visit, back(web.state), ''))).toBe('/sign-in?problem=google_unsure');
 	const app = await begin('to=app&challenge=abc');
-	expect(to(await finish(app.visit, back(app.state), ''))).toBe('app.foundation://google?problem=google_unsure');
+	expect(to(await finish(app.visit, back(app.state), ''))).toBe(`${APP_SCHEME}://google?problem=google_unsure`);
 });
 
 test('the button shows only when the server says so', async () => {

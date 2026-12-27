@@ -6,6 +6,8 @@ on:
   push:
     branches: [main, 'staging/**', 'release/**']
     paths: ['backend/**', 'proto/gen/rust/**', 'infra/**', 'scripts/smoke.mjs', '.github/workflows/backend.yml']
+  # Also part of every release.
+  workflow_call:
 
 permissions:
   contents: read

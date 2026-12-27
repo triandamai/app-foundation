@@ -29,6 +29,7 @@ Features don't depend on each other. What one opens in another goes through `App
 - Read with `driver.changes("orders").map { driver.orders.list(…) }`. It reads again after every change, from this device or another.
 - Calls throw `Refused`. Catch it and keep the key in the state. The screen shows `reasonText(key)`, never the key.
 - Never show a spinner for a change to a feature that works offline. It is already done.
+- What needs the browser, such as signing in with Google, goes through `driver.browser.visit`. It waits until the website sends the person back.
 - Members, devices and invitations send no signal. Read them when the screen opens, after an own change, and when the connection returns.
 - What someone types is saved in the app's scope, not the screen's, so leaving the screen loses nothing.
 

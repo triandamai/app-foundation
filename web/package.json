@@ -10,6 +10,7 @@
     "build": "vite build",
     "build:cloudflare": "DEPLOY_TARGET=cloudflare vite build",
     "preview:cloudflare": "DEPLOY_TARGET=cloudflare vite preview",
+    "deploy": "cf deploy --prebuilt",
     "start": "node build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",

@@ -38,7 +38,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `scripts/`, `.githooks/`, `.github/` | Branch flow, checks, CI | Ready |
 | `proto/` | Messages shared by every side. See [its guide](proto/README.md) | Ready |
 | `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
-| `infra/` | Postgres, Redis, the broker and a test mailbox for development | Ready |
+| `infra/` | Postgres, Redis, the broker, a test mailbox and a stand-in for Google, for development. See [deploying](docs/deploying.md) for the rest | Ready |
 | `sdk/` | Rust client SDK: works offline and syncs. See its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
 | `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
 | `web/` | Svelte website on Cloudflare Workers. See its [skill](plugins/foundation/skills/svelte-ui/SKILL.md) | Ready |
@@ -61,6 +61,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `cd web && npm run build && npm run test:e2e` | Tests it in a browser against the running server, and draws every screen |
 | `node scripts/tokens.mjs` | Copies the website's colors and sizes to the apps |
 | `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |
+| `node scripts/rename.mjs "Shop Notes" com.acme.shop` | Gives a new project its own name and id |
 | `scripts/pr-base.sh` | Prints the staging branch in use |
 | `scripts/cut-staging.sh [X.Y.Z] [--dry-run]` | Creates the next staging branch |
 | `actionlint` | Checks the workflows |
