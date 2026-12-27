@@ -52,9 +52,9 @@ jobs:
             backend
             sdk
             proto/codegen
-      - name: Start Postgres, Redis, the broker and the test mailbox
+      - name: Start Postgres, Redis, the broker, storage and the test mailbox
         run: docker compose -f infra/compose.yml up -d --wait
-      - run: scripts/feature new samples --fields "$FIELDS"
+      - run: scripts/feature new samples --fields "$FIELDS" --files
       - run: scripts/feature new sample_parts --fields "sample:ref(samples), done:bool"
       - name: The messages are as they should be, for old features too
         run: scripts/proto check
@@ -109,7 +109,7 @@ jobs:
             backend
             proto/codegen
       - run: scripts/feature new samples --fields "$FIELDS" --ui web
-      - name: Start Postgres, Redis, the broker and the test mailbox
+      - name: Start Postgres, Redis, the broker, storage and the test mailbox
         run: docker compose -f infra/compose.yml up -d --wait
       - name: Start the server
         working-directory: backend

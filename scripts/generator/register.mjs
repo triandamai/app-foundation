@@ -25,7 +25,7 @@ const above = (mark, added) => (text) => {
 
 const edit = (path, line, change) => ({ path, line, change });
 
-export function backendLines({ name, kebab, service }) {
+export function backendLines({ name, kebab, service, files }) {
   const dependency = /^foundation-/;
   const item = `Box::new(foundation_${name}::${service}::new(db.clone())),`;
   const inList = (text) => {
@@ -36,12 +36,17 @@ export function backendLines({ name, kebab, service }) {
     lines.splice(end, 0, `${indent(lines[end])}    ${item}`);
     return lines.join('\n');
   };
+  const takesFiles = (text) => {
+    const list = /(const WITH_FILES: &\[&str\] = &\[[^\]]*?)(,?\s*)\];/;
+    return list.test(text) ? text.replace(list, `$1, "${name}"];`) : null;
+  };
   const own = `foundation-${kebab} = { path = "features/${name}" }`;
   const used = `foundation-${kebab}.workspace = true`;
   return [
     edit('backend/Cargo.toml', own, among(dependency, own)),
     edit('backend/crates/server/Cargo.toml', used, among(dependency, used)),
     edit('backend/crates/server/src/lib.rs', item, inList),
+    ...(files ? [edit('backend/crates/server/src/lib.rs', `"${name}" in WITH_FILES`, takesFiles)] : []),
   ];
 }
 

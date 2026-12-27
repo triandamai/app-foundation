@@ -38,7 +38,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `scripts/`, `.githooks/`, `.github/` | Branch flow, checks, CI | Ready |
 | `proto/` | Messages shared by every side. See [its guide](proto/README.md) | Ready |
 | `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
-| `infra/` | Postgres, Redis, the broker, a test mailbox and a stand-in for Google, for development. See [deploying](docs/deploying.md) for the rest | Ready |
+| `infra/` | Postgres, Redis, the broker, storage, a test mailbox and a stand-in for Google, for development. See [deploying](docs/deploying.md) for the rest | Ready |
 | `sdk/` | Rust client SDK: works offline and syncs. See [how sync works](docs/how-sync-works.md) and its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
 | `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
 | `web/` | Svelte website on Cloudflare Workers. See its [skill](plugins/foundation/skills/svelte-ui/SKILL.md) | Ready |

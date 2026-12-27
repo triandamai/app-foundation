@@ -23,6 +23,7 @@ const USAGE = `usage: feature new <name> --fields "title:text, total:money, note
   A ? at the end makes a field optional. Money is in whole minor units, such as cents.
 
   --ui compose|web|all   Also write a first screen for the apps, the website or both
+  --files                Let people attach files to each of them
   --only backend         Leave out everything on the device
   --one <word>           What one of them is called, when it isn't the name without its s
   --dry-run              List the files without writing them
@@ -41,7 +42,7 @@ const read = (path) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : 
 
 function readArguments([command, ...rest]) {
   const values = { '--fields': null, '--ui': null, '--only': null, '--one': null };
-  const switches = { '--dry-run': false, '--write-only': false };
+  const switches = { '--files': false, '--dry-run': false, '--write-only': false };
   const names = [];
   while (rest.length) {
     const word = rest.shift();
@@ -63,12 +64,13 @@ function readArguments([command, ...rest]) {
     device: !values['--only'],
     compose: ui === 'compose' || ui === 'all',
     web: ui === 'web' || ui === 'all',
+    files: switches['--files'],
     dry: switches['--dry-run'],
     finish: !switches['--write-only'],
   };
 }
 
-function describe({ name, one, fields: written, compose, web }) {
+function describe({ name, one, fields: written, files, compose, web }) {
   if (!isName(name)) throw new Stop('Use a lowercase name, with _ between words. For example: scripts/feature new order_items');
   if (RESERVED.has(name) || SQL.has(name)) throw new Stop(`"${name}" is a reserved word in SQL, Rust or Kotlin. Choose another name.`);
   if (one !== null && !isName(one)) throw new Stop('--one takes a lowercase word, with _ between words.');
@@ -100,7 +102,7 @@ function describe({ name, one, fields: written, compose, web }) {
   }
   // One that is left empty in the tests still has to exist.
   const rows = rowsFor(migrations, name, refs.map((field) => field.target));
-  return { name, kebab, camel, service, item, words, fields, rows };
+  return { name, kebab, camel, service, item, words, fields, files, rows };
 }
 
 /** The time now, or right after the newest migration if that is later. */

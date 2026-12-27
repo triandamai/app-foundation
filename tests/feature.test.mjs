@@ -76,7 +76,7 @@ inBox('it writes every layer but no screens, and one line in each list', (it) =>
     'backend/crates/server/src/lib.rs: Box::new(foundation_orders::Orders::new(db.clone())),',
     'sdk/Cargo.toml: foundation-client-orders = { path = "features/orders" }',
     'sdk/crates/sdk/Cargo.toml: foundation-client-orders.workspace = true',
-    'sdk/crates/sdk/src/lib.rs: vec![Box::new(Notes), Box::new(foundation_client_orders::Orders)]',
+    'sdk/crates/sdk/src/lib.rs: vec![Box::new(Files), Box::new(Notes), Box::new(foundation_client_orders::Orders)]',
   ]);
   assert.match(stdout, /proto\/orders\.proto/);
 });
@@ -166,6 +166,15 @@ inBox('a second feature can refer to the first', (it) => {
   assert.match(it.read('proto/orders.proto'), /string customer_id = /);
   const sql = readdirSync(join(it.dir, 'backend/migrations')).sort().at(-1);
   assert.match(it.read(`backend/migrations/${sql}`), /customer_id uuid NOT NULL REFERENCES customers/);
+});
+
+inBox('--files lets its records have files, and a file as a field says so', (it) => {
+  const { code, stderr } = it.feature('new', 'orders', '--fields', 'title:text', '--files', '--write-only');
+  assert.equal(code, 0, stderr);
+  assert.match(it.read('backend/crates/server/src/lib.rs'), /const WITH_FILES: &\[&str\] = &\["notes", "orders"\];/);
+  const again = it.feature('new', 'bills', '--fields', 'photo:file?', '--write-only');
+  assert.notEqual(again.code, 0);
+  assert.match(again.stderr, /--files/);
 });
 
 test('names that would not work are refused with a reason', () => {

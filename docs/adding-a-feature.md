@@ -104,3 +104,10 @@ export const load: PageLoad = async ({ fetch, parent, depends }) => {
 ```
 
 Add the service to `web/src/lib/api/services.ts`, the texts to both files in `web/src/lib/i18n`, and the place to `web/src/routes/(app)/+layout.svelte`.
+
+## 10. Let people attach files
+Files are a feature of their own that points at records, so yours stays as it is.
+
+1. Add `"orders"` to `WITH_FILES` in `backend/crates/server/src/lib.rs`. The table needs `id`, `workspace_id` and `deleted_at`.
+2. In the apps, add the module `:shared:files` and put `AddFilesButton`, `FileList` and `FilesToast` on the screen. `NoteScreen.kt` shows how.
+3. On the website, use `AddFiles`, `FileList` and `RecordFiles` from `web/src/lib/features/files`. `NoteEditor.svelte` shows how.

@@ -13,6 +13,7 @@ Read `DESIGN.md` for how things should look. Copy `apps/shared/feature/notes` fo
 | `apps/shared/designsystem` | Everything visual that is shared. Names start with `Ui` |
 | `apps/shared/driver` | Typed commands and watches of the SDK, and its status |
 | `apps/shared/feature` | One module per feature: models, screens, texts, tests |
+| `apps/shared/files` | Attaching, showing and opening files, for any feature |
 | `apps/shared/testing` | A pretend server and pictures of screens |
 | `apps/shared/app` | Which models exist (`Parts.kt`), every place (`Routes.kt`), what is on screen (`App.kt`) |
 | `apps/androidApp`, `apps/iosApp`, `apps/desktopApp` | Only what starts the app on that system |
@@ -43,6 +44,12 @@ Features don't depend on each other. What one opens in another goes through `App
 - Loading, empty, failed, filled and narrow all need a design. Use `UiSkeleton`, `UiEmpty`, `UiNotice` and `UiPage`.
 - Put a dialog's or card's buttons in `UiActions`. It stacks them in narrow places.
 - An icon button always has a label. A field already reads its own label aloud.
+
+## Files
+Add `:shared:files` to the module's `build.gradle.kts`. Give the screen a `FilesModel` for its record, and place `AddFilesButton`, `FileList` and `FilesToast`. `NoteScreen.kt` shows how. The server must allow it first: see `WITH_FILES` in `docs/adding-a-feature.md`.
+
+- `driver.files` chooses and opens files on this device. `driver.fileTransfers` is the SDK. Screens use neither directly.
+- On a computer only harmless kinds of files are opened. Anything else is shown in its folder, since opening a program would run it.
 
 ## Tests and pictures
 `screenTest(Size.Phone, screen = { … }) { … }` runs a screen against `FakeServer`, which reports to watches like the SDK. Call `server.changed()` after changing its data from outside. Wait for loaded text with `seen("…")`.

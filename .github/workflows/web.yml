@@ -64,7 +64,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - name: Start Postgres, Redis, the broker and the test mailbox
+      - name: Start Postgres, Redis, the broker, storage and the test mailbox
         run: docker compose -f ../infra/compose.yml up -d --wait
       - name: Start the server
         working-directory: backend

@@ -19,7 +19,7 @@ The SDK holds all logic. Screens send commands with the same messages as the ser
 | The feature is | Its commands |
 |---|---|
 | In `features()` in `sdk/crates/sdk/src/lib.rs` | Read and change the data on the device. Changes are queued and sent when possible |
-| In `services()` there | Are answered on this device only, such as `note_drafts` |
+| In `services()` there | Are answered on this device only, such as `note_drafts` and `file_transfers` |
 | `accounts` and `workspaces` | Reads answer with what was last known. Changing a name and creating a workspace are queued. The rest needs a connection |
 | Not known to the SDK | Go to the server, and answer `offline` without a connection |
 | `sync` | Are answered by the engine: status, the chosen workspace, and changes the server refused |
@@ -38,6 +38,8 @@ Copy `sdk/features/notes`. Implement the generated handler, `Stored`, and `Featu
 - `restore` undoes a deletion made on this device, also offline. For any other, ask the server.
 - A command that isn't a create, update, delete or restore of one record belongs on the server only.
 - Text someone is still writing belongs in a `Service`. `sdk/features/notes/src/drafts.rs` saves it after a pause, on closing, in the background and after a crash, and keeps both sides of a conflict.
+
+- Files belong to `sdk/features/files`, for every feature. Its `file_transfers` copies, sends and fetches them outside the queue, so they never hold up other changes.
 
 ## Rules
 - A listener never calls the SDK. Locks are held while it is told.

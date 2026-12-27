@@ -71,7 +71,26 @@ Starting after the last id instead of at a page number means that new records do
 
 **A limit to know about:** pages exist only between the SDK and the server. The SDK keeps the whole workspace on the device and gives a screen the full list. That suits thousands of records. A feature that keeps growing, such as years of chat, needs its own way: pages between the SDK and the screen, and older records fetched when someone scrolls to them.
 
-One request can hold 1 MB, so files don't fit in a message.
+## Files
+The bytes never pass through the server. It decides who may, and gives links to S3-compatible storage that work for minutes.
+
+```
+Device → "add this file" → server: writes a record, like a note
+Device → the MD5 of every part → server → links for the parts that are missing
+Device → the bytes, 8 MB at a time → storage
+Device → "finish" → server: checks the size, then tells everyone's devices
+```
+
+- **It shows at once.** The SDK copies the file into its own folder and queues it, also without a connection.
+- **It continues after a break.** Storage knows which parts it has, so only the rest is sent, also after a restart of the app. Storage checks each part against its MD5.
+- **Two of its own tasks send and fetch files**, so a large one never holds up a text.
+- **The record syncs, the bytes don't.** Another device gets the name, size and small picture's link through the usual way. It downloads the file when someone opens it, and keeps it for the next time.
+- **A file points at its record.** Two people can add files to one note at the same moment without a conflict.
+- **Deleting a note leaves its files**, so undo brings back everything. They go when the note is erased after 30 days, and count toward the workspace's room until then.
+- A phone app that is closed sends nothing. It continues when it is opened.
+- The website sends the same way, for as long as the page is open.
+
+A file can be 50 MB, a workspace 1 GB and a record 20 files. The first two are settings of the server. Nothing checks files for viruses, and a photo keeps the place where it was taken.
 
 ## Where it is in the code
 | Part | SDK, in `sdk/crates/engine/src` | Server |
@@ -80,4 +99,5 @@ One request can hold 1 MB, so files don't fit in a message.
 | Queue and records | `store.rs` | `backend/crates/core/src/commands.rs` |
 | Sending and catching up | `sync.rs` | `backend/crates/realtime/src/service.rs` |
 | Signals | `link.rs` | `backend/crates/core/src/changes.rs`, `outbox.rs` |
+| Files | `bytes.rs`, and `sdk/features/files` | `backend/features/files`, `backend/crates/storage` |
 | What screens watch | `watching.rs` | Doesn't apply |

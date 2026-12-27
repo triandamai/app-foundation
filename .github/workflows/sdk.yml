@@ -30,7 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: sdk
-      - name: Start Postgres, Redis, the broker and the test mailbox
+      - name: Start Postgres, Redis, the broker, storage and the test mailbox
         run: docker compose -f ../infra/compose.yml up -d --wait
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings

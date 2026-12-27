@@ -29,6 +29,7 @@ A `?` at the end makes a field optional.
 | Option | Does |
 |---|---|
 | `--ui compose`, `web`, `all` | Also writes a list screen. Ask before using it: the look is a design decision |
+| `--files` | Lets people attach files to each record. The server then takes them; put them on your screens as the `compose-ui` and `svelte-ui` skills say |
 | `--only backend` | Leaves out everything on the device |
 | `--one person` | What one of them is called, when it isn't the name without its s |
 | `--dry-run` | Lists the files without writing them |
