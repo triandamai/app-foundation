@@ -791,6 +791,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "foundation-files"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "foundation-auth",
+ "foundation-core",
+ "foundation-proto",
+ "foundation-storage",
+ "foundation-test-support",
+ "md-5",
+ "prost",
+ "reqwest",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "foundation-mail"
 version = "0.1.0"
 dependencies = [
@@ -857,10 +876,12 @@ dependencies = [
  "dotenvy",
  "foundation-auth",
  "foundation-core",
+ "foundation-files",
  "foundation-mail",
  "foundation-notes",
  "foundation-proto",
  "foundation-realtime",
+ "foundation-storage",
  "foundation-test-support",
  "foundation-workspaces",
  "futures",
@@ -901,6 +922,7 @@ dependencies = [
  "foundation-mail",
  "foundation-proto",
  "foundation-server",
+ "foundation-storage",
  "prost",
  "redis",
  "serde_json",

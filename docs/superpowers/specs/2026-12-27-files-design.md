@@ -25,7 +25,7 @@ Only what S3, Cloudflare R2 and RustFS all do: `PutObject`, `GetObject`, `HeadOb
 
 Settings: `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`. Without them, files are off: the server starts, and no attach button appears, the same as for signing in with Google. Some without the others is an error at start-up.
 
-The bucket is private. A file is stored as `{workspace id}/{file id}`, never under its name.
+The bucket is private. A file is stored as `{workspace id}/{file id}/file`, never under its name.
 
 ## The record
 `files` is a feature like `notes`: ids from the device, versions, change log, markers for deleted ones, and restoring for 30 days.

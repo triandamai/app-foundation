@@ -17,6 +17,7 @@ foundation-core.workspace = true
 foundation-mail.workspace = true
 foundation-proto.workspace = true
 foundation-server.workspace = true
+foundation-storage.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 prost.workspace = true

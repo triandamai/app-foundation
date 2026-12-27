@@ -14,6 +14,7 @@ unsafe_code = "forbid"
 [workspace.dependencies]
 foundation-auth = { path = "crates/auth" }
 foundation-core = { path = "crates/core" }
+foundation-files = { path = "features/files" }
 foundation-mail = { path = "crates/mail" }
 foundation-notes = { path = "features/notes" }
 foundation-proto = { path = "../proto/gen/rust" }
