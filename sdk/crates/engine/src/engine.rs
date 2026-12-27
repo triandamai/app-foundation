@@ -229,10 +229,10 @@ impl Inner {
             return self.answer(command_id, feature, method, &sent.payload).await;
         }
         let path = format!("{feature}/{method}");
-        if let Some(ctx) = self.context(command_id) {
-            if let Some(result) = account::run(&ctx, &path, &sent.payload) {
-                return result;
-            }
+        if let Some(ctx) = self.context(command_id)
+            && let Some(result) = account::run(&ctx, &path, &sent.payload)
+        {
+            return result;
         }
         if account::is_read(&path) {
             let query = Query {
@@ -317,6 +317,7 @@ impl Inner {
                     self.signed_out();
                 } else if !error.is_temporary() {
                     store.write(|tx| account::forget(tx, &path, payload))?;
+                    store.scrub()?;
                 }
                 Err(error)
             }

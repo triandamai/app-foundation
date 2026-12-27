@@ -316,6 +316,8 @@ async fn a_workspace_can_be_made_and_used_offline() {
     let app = live().await;
     let ayu = Person::sign_up(&app, "ayu@example.com").await;
     let mut phone = Device::of(&app, &ayu).await;
+    // The app shows this list first. Being online doesn't mean it has arrived.
+    let _: WorkspaceList = phone.call("workspaces/List", ListRequest {}).await.unwrap();
     phone.offline().await;
     let id = Uuid::now_v7().to_string();
     let request = CreateRequest {

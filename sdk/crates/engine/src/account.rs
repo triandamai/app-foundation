@@ -192,6 +192,17 @@ pub fn keep(tx: &Transaction, path: &str, payload: &[u8], answer: &[u8]) -> Resu
     if path == LIST && store::answer(tx, LIST)?.is_some() {
         return Ok(());
     }
+    // Neither may it bring back who was in a workspace that was erased while it was on its way.
+    if path == MEMBERS {
+        let id = MembersRequest::decode(payload)?.workspace_id;
+        let list = store::answer(tx, LIST)?.map(|list| WorkspaceList::decode(list.as_slice()));
+        if list
+            .transpose()?
+            .is_some_and(|list| list.items.iter().all(|item| item.id != id))
+        {
+            return Ok(());
+        }
+    }
     store::set_answer(tx, &place_for(path, payload), answer)
 }
 
@@ -202,18 +213,25 @@ pub fn forget(tx: &Transaction, path: &str, payload: &[u8]) -> Result<()> {
 /// Takes over the server's list, and erases every workspace that isn't in it. Gives their ids, and
 /// those of the commands that went with them.
 pub fn take_list(tx: &Transaction, list: &WorkspaceList) -> Result<(Vec<String>, Vec<String>)> {
+    let before = store::answer(tx, LIST)?.unwrap_or_default();
+    let before = WorkspaceList::decode(before.as_slice())?.items;
     store::set_answer(tx, LIST, &list.encode_to_vec())?;
     let mut ids: Vec<String> = list.items.iter().map(|workspace| workspace.id.clone()).collect();
     // Made on this device a moment ago, so the server's list can't have it.
     ids.extend(unsent_workspace_ids(tx)?);
-    let before = store::waiting(tx)?;
-    let gone = store::keep_workspaces(tx, &ids)?;
+    let waiting = store::waiting(tx)?;
+    let mut gone = store::keep_workspaces(tx, &ids)?;
+    // Also one that nothing was stored for yet. Who is in it may be known already.
+    let left = before.into_iter().map(|workspace| workspace.id);
+    gone.extend(left.filter(|id| !ids.contains(id)).collect::<Vec<_>>());
+    gone.sort();
+    gone.dedup();
     if !gone.is_empty() {
         // Whatever may mention them.
         store::keep_answers(tx, &[ME, LIST, HERE])?;
     }
     let after = store::waiting(tx)?;
-    let dropped = before.into_iter().filter(|id| !after.contains(id)).collect();
+    let dropped = waiting.into_iter().filter(|id| !after.contains(id)).collect();
     Ok((gone, dropped))
 }
 
@@ -347,5 +365,26 @@ mod tests {
         let left = store.read(|db| store::list(db, "notes", "shop")).unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(store.read(|db| known(db, MEMBERS, &members)).unwrap(), None);
+    }
+
+    #[test]
+    fn an_answer_about_a_workspace_that_arrives_after_leaving_it_is_not_kept() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let members = |id: &str| {
+            MembersRequest {
+                workspace_id: id.into(),
+            }
+            .encode_to_vec()
+        };
+        let keep = |id: &str| store.write(|tx| keep(tx, MEMBERS, &members(id), b"who")).unwrap();
+        let kept = |id: &str| store.read(|db| known(db, MEMBERS, &members(id))).unwrap();
+        store.write(|tx| take_list(tx, &list(&["a", "b"]))).unwrap();
+        keep("a");
+        assert!(kept("a").is_some());
+        store.write(|tx| take_list(tx, &list(&["b"]))).unwrap();
+        keep("a");
+        assert_eq!(kept("a"), None);
+        keep("b");
+        assert!(kept("b").is_some());
     }
 }
