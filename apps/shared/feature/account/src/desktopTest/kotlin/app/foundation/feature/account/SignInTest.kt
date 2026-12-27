@@ -45,8 +45,8 @@ class SignInTest {
     }
 
     private fun test(language: String = "en", steps: ComposeUiTest.() -> Unit) {
-        val model = SignInModel(server.driver)
-        screenTest(language = language, screen = { SignInScreen(model) }, test = steps)
+        val model = SignInViewModel(server.driver)
+        screenTest(language = language, screen = { SignInRoute(model) }, test = steps)
     }
 
     private fun ComposeUiTest.field(label: String) = onNode(hasSetTextAction() and hasContentDescription(label))
@@ -199,10 +199,10 @@ class SignInTest {
     @Test
     fun `pictures of every step`() {
         withGoogle { awaitCancellation() }
-        pictures("sign-in", screen = { SignInScreen(remember { SignInModel(server.driver) }) })
-        pictures("sign-in-google", screen = { SignInScreen(remember { SignInModel(server.driver) }) }) { press("Continue with Google") }
+        pictures("sign-in", screen = { SignInRoute(remember { SignInViewModel(server.driver) }) })
+        pictures("sign-in-google", screen = { SignInRoute(remember { SignInViewModel(server.driver) }) }) { press("Continue with Google") }
         server.on<SignUpRequest>("accounts/SignUp") { throw Refused("wrong_code", mapOf("field" to "code")) }
-        pictures("sign-up-code", language = "id", screen = { SignInScreen(remember { SignInModel(server.driver) }) }) {
+        pictures("sign-up-code", language = "id", screen = { SignInRoute(remember { SignInViewModel(server.driver) }) }) {
             press("Buat akun")
             field("Email").performTextInput("ayu.lestari@example.com")
             press("Kirim kode")

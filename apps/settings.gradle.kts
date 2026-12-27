@@ -36,6 +36,7 @@ include(
     ":shared:sdk",
     ":shared:driver",
     ":shared:designsystem",
+    ":shared:navigation",
     ":shared:testing",
     ":shared:files",
     ":shared:feature:account",

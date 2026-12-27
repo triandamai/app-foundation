@@ -34,7 +34,7 @@ enum class Step {
 
 enum class Button { Main, Google, Code, Reset }
 
-data class SignInState(
+data class SignInUiState(
     val step: Step = Step.SignIn,
     val email: String = "",
     val password: String = "",
@@ -42,7 +42,10 @@ data class SignInState(
     val code: String = "",
     /** The button that was pressed, while it works. */
     val busy: Button? = null,
-    val refused: Refused? = null,
+    /** The key of what went wrong. */
+    val problem: String? = null,
+    /** The input it is about, such as `email`. */
+    val problemField: String? = null,
     /** Before a new code can be sent. */
     val waitSeconds: Int = 0,
     /** The website's page for signing in with Google. Null when the server can't do that. */
@@ -51,11 +54,29 @@ data class SignInState(
     val codeStep get() = step == Step.SignInCode || step == Step.CreateCode || step == Step.ResetCode
 }
 
+/** What someone can do while signing in. Emails are written in the given language. */
+interface SignInActions {
+    fun email(value: String)
+    fun password(value: String)
+    fun name(value: String)
+    fun code(value: String)
+
+    /** The main button of the step. */
+    fun go(language: String)
+    fun google()
+    fun stopGoogle()
+    fun signInWithCode(language: String)
+    fun resetPassword(language: String)
+    fun sendAgain(language: String)
+    fun createAccount()
+    fun back()
+}
+
 /** When it works, the driver's status says someone is signed in, and the app moves on. */
 @OptIn(ExperimentalUuidApi::class)
-class SignInModel(private val driver: Driver) : ViewModel() {
-    private val mutable = MutableStateFlow(SignInState())
-    val state: StateFlow<SignInState> = mutable.asStateFlow()
+class SignInViewModel(private val driver: Driver) : ViewModel(), SignInActions {
+    private val mutable = MutableStateFlow(SignInUiState())
+    val state: StateFlow<SignInUiState> = mutable.asStateFlow()
     private var countdown: Job? = null
     private var visit: Job? = null
 
@@ -67,13 +88,12 @@ class SignInModel(private val driver: Driver) : ViewModel() {
         }
     }
 
-    fun email(value: String) = edit { copy(email = value) }
-    fun password(value: String) = edit { copy(password = value) }
-    fun name(value: String) = edit { copy(name = value) }
-    fun code(value: String) = edit { copy(code = value.filter(Char::isDigit).take(CODE_LENGTH)) }
+    override fun email(value: String) = edit { copy(email = value) }
+    override fun password(value: String) = edit { copy(password = value) }
+    override fun name(value: String) = edit { copy(name = value) }
+    override fun code(value: String) = edit { copy(code = value.filter(Char::isDigit).take(CODE_LENGTH)) }
 
-    /** The main button of the step. */
-    fun go(language: String) {
+    override fun go(language: String) {
         val now = state.value
         when (now.step) {
             Step.SignIn -> run { driver.accounts.signInWithPassword(now.email, now.password, driver.device) }
@@ -103,7 +123,7 @@ class SignInModel(private val driver: Driver) : ViewModel() {
     }
 
     /** In the browser. The code it comes back with only works with the secret that stays here. */
-    fun google() {
+    override fun google() {
         val page = state.value.googlePage ?: return
         visit = run(Button.Google) {
             val secret = "${Uuid.random()}${Uuid.random()}"
@@ -116,19 +136,25 @@ class SignInModel(private val driver: Driver) : ViewModel() {
         }
     }
 
-    fun stopGoogle() {
+    override fun stopGoogle() {
         visit?.cancel()
     }
 
-    fun signInWithCode(language: String) = sendCode(Step.SignInCode, language, Button.Code)
+    override fun signInWithCode(language: String) {
+        sendCode(Step.SignInCode, language, Button.Code)
+    }
 
-    fun resetPassword(language: String) = sendCode(Step.ResetCode, language, Button.Reset)
+    override fun resetPassword(language: String) {
+        sendCode(Step.ResetCode, language, Button.Reset)
+    }
 
-    fun sendAgain(language: String) = sendCode(state.value.step, language, Button.Code)
+    override fun sendAgain(language: String) {
+        sendCode(state.value.step, language, Button.Code)
+    }
 
-    fun createAccount() = edit { copy(step = Step.Create, password = "") }
+    override fun createAccount() = edit { copy(step = Step.Create, password = "") }
 
-    fun back() = edit { copy(step = Step.SignIn, code = "", password = "", name = "") }
+    override fun back() = edit { copy(step = Step.SignIn, code = "", password = "", name = "") }
 
     private fun sendCode(next: Step, language: String, button: Button = Button.Main) = run(button) {
         val sent = driver.accounts.sendCode(state.value.email, language)
@@ -142,16 +168,16 @@ class SignInModel(private val driver: Driver) : ViewModel() {
         }
     }
 
-    private fun edit(change: SignInState.() -> SignInState) = mutable.update { it.change().copy(refused = null) }
+    private fun edit(change: SignInUiState.() -> SignInUiState) = mutable.update { it.change().copy(problem = null, problemField = null) }
 
     private fun run(button: Button = Button.Main, work: suspend () -> Unit): Job? {
         if (state.value.busy != null) return null
-        mutable.update { it.copy(busy = button, refused = null) }
+        mutable.update { it.copy(busy = button, problem = null, problemField = null) }
         return viewModelScope.launch {
             try {
                 work()
             } catch (refused: Refused) {
-                mutable.update { it.copy(refused = refused) }
+                mutable.update { it.copy(problem = refused.key, problemField = refused.field) }
             } finally {
                 mutable.update { it.copy(busy = null) }
             }

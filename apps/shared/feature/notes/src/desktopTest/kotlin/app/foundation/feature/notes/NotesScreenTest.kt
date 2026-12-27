@@ -19,7 +19,7 @@ import app.foundation.driver.CurrentWorkspace
 import app.foundation.designsystem.Toast
 import app.foundation.designsystem.UiToast
 import app.foundation.driver.Refused
-import app.foundation.files.FilesModel
+import app.foundation.files.FilesViewModel
 import app.foundation.proto.notes.CreateNote
 import app.foundation.proto.notes.ListNotes
 import app.foundation.proto.notes.Note
@@ -49,9 +49,9 @@ private fun current(fake: FakeNotes): CurrentWorkspace {
 @Composable
 private fun List(fake: FakeNotes, onOpen: (String) -> Unit = {}) {
     val current = current(fake)
-    val model = remember { NotesModel(fake.server.driver, current) }
+    val model = remember { NotesViewModel(fake.server.driver, current) }
     Box {
-        NotesScreen(model, onOpen, {}, {})
+        NotesRoute(model, onOpen, {}, {})
         NotesToast(model)
     }
 }
@@ -59,14 +59,16 @@ private fun List(fake: FakeNotes, onOpen: (String) -> Unit = {}) {
 @Composable
 private fun Open(fake: FakeNotes, id: String) {
     val (current, scope) = current(fake) to rememberCoroutineScope()
-    val list = remember { NotesModel(fake.server.driver, current) }
+    val list = remember { NotesViewModel(fake.server.driver, current) }
     Box {
-        NoteScreen(
-            remember { NoteModel(fake.server.driver, current, scope, id, isNew = false) },
-            remember { FilesModel(fake.server.driver, current, "notes", id) },
-            { list.delete(id) },
-            {},
-            {},
+        NoteRoute(
+            id,
+            isNew = false,
+            onDelete = { list.delete(id) },
+            onOpen = {},
+            onBack = {},
+            remember { NoteViewModel(fake.server.driver, current, scope, id, isNew = false) },
+            remember { FilesViewModel(fake.server.driver, current, "notes", id) },
         )
         NotesToast(list)
     }
@@ -139,7 +141,7 @@ class NotesScreenTest {
     @Test
     fun `a refused change can be saved as a new note`() {
         val server = problems()
-        screenTest(screen = { ProblemsScreen(remember { ProblemsModel(server.driver) }, {}) }) {
+        screenTest(screen = { ProblemsRoute({}, remember { ProblemsViewModel(server.driver) }) }) {
             onAllNodes(hasText("Save as new note"))[0].performClick()
             onNodeWithText("Someone changed this in the meantime.").assertDoesNotExist()
             onNodeWithText("Discard").performClick()
@@ -151,7 +153,7 @@ class NotesScreenTest {
     @Test
     fun `a refused change of another feature can be seen and discarded`() {
         val server = problems(Problem(id = 1, feature = "orders", key = "invalid", record = "not a note".encodeUtf8(), workspace_id = "w"))
-        screenTest(screen = { ProblemsScreen(remember { ProblemsModel(server.driver) }, {}) }) {
+        screenTest(screen = { ProblemsRoute({}, remember { ProblemsViewModel(server.driver) }) }) {
             onNodeWithText("This wasn't a note.").assertIsDisplayed()
             onNodeWithText("Save as new note").assertDoesNotExist()
             onNodeWithText("Discard").performClick()
@@ -175,6 +177,6 @@ class NotesScreenTest {
             Open(remember { FakeNotes(MILK).also { it.files.put(transfer("f", "recipe.pdf")) } }, "1")
         }) { onNodeWithText("recipe.pdf").assertIsDisplayed() }
         pictures("note-deleted", screen = { Open(remember { FakeNotes(MILK) }, "1") }) { onNodeWithContentDescription("Delete").performClick() }
-        pictures("problems", language = "id", screen = { ProblemsScreen(remember { ProblemsModel(problems().driver) }, {}) })
+        pictures("problems", language = "id", screen = { ProblemsRoute({}, remember { ProblemsViewModel(problems().driver) }) })
     }
 }

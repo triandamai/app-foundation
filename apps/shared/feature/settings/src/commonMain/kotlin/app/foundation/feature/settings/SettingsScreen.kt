@@ -41,70 +41,73 @@ import app.foundation.designsystem.resources.Res as Shared
 import app.foundation.designsystem.resources.cancel
 import app.foundation.designsystem.resources.try_again
 import app.foundation.feature.settings.resources.*
-import app.foundation.proto.workspaces.Workspace
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 
 private enum class Open { Nothing, Name, Workspaces, NewWorkspace, SignOut }
 
+/** @param onMembers gets the id of the workspace. */
 @Composable
-fun SettingsScreen(model: SettingsModel, onMembers: (Workspace) -> Unit, modifier: Modifier = Modifier) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val task by model.task.state.collectAsStateWithLifecycle()
-    val current by model.workspace.current.collectAsStateWithLifecycle()
+fun SettingsRoute(onMembers: (String) -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SettingsScreen(state, viewModel, onMembers)
+}
+
+@Composable
+fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, onMembers: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(Open.Nothing) }
     val show = { what: Open ->
-        model.task.forget()
+        actions.forgetFailure()
         open = what
     }
 
     UiScreen(stringResource(Res.string.settings), modifier) {
         UiPage {
-            val problem = task.refused?.key.takeIf { open == Open.Nothing } ?: state.problem
+            val problem = state.failed.takeIf { open == Open.Nothing } ?: state.problem
             problem?.let {
                 UiNotice(reasonText(it), tone = if (it == "offline") Tone.Neutral else Tone.Danger) {
                     UiButton(stringResource(Shared.string.try_again), {
-                        model.task.forget()
-                        model.tryAgain()
+                        actions.forgetFailure()
+                        actions.tryAgain()
                     }, kind = ButtonKind.Secondary)
                 }
             }
             state.invitations.forEach { invitation ->
-                UiNotice(stringResource(Res.string.invited_you, invitation.workspace_name), tone = Tone.Accent, icon = Icons.Mail) {
-                    UiButton(stringResource(Res.string.join), { model.join(invitation) }, busy = task.busy)
+                UiNotice(stringResource(Res.string.invited_you, invitation.workspaceName), tone = Tone.Accent, icon = Icons.Mail) {
+                    UiButton(stringResource(Res.string.join), { actions.join(invitation.id) }, busy = state.busy)
                 }
             }
             UiCard(title = stringResource(Res.string.workspace)) {
-                val now = current
+                val now = state.workspace
                 if (now == null) {
                     LoadingRow()
                 } else {
                     UiRow(now.name, detail = now.kind(), onClick = { show(Open.Workspaces) }) { UiIcon(Icons.ChevronsUpDown) }
                     if (!now.personal) {
                         UiDivider()
-                        UiRow(stringResource(Res.string.members), onClick = { onMembers(now) }) { UiIcon(Icons.ChevronRight) }
+                        UiRow(stringResource(Res.string.members), onClick = { onMembers(now.id) }) { UiIcon(Icons.ChevronRight) }
                     }
                 }
             }
             UiCard(title = stringResource(Res.string.you)) {
-                val user = state.user
-                if (user == null) {
+                val me = state.me
+                if (me == null) {
                     if (state.problem == null) LoadingRow() else UiRow(stringResource(Res.string.unknown))
                 } else {
-                    UiRow(user.name, detail = user.email, onClick = { show(Open.Name) }) { UiIcon(Icons.ChevronRight) }
+                    UiRow(me.name, detail = me.email, onClick = { show(Open.Name) }) { UiIcon(Icons.ChevronRight) }
                 }
             }
-            Look(model.appearance)
+            Look(state.theme, state.language, actions)
             state.devices?.let { devices ->
                 UiCard(title = stringResource(Res.string.devices)) {
                     devices.forEachIndexed { index, device ->
                         if (index > 0) UiDivider()
-                        val phone = device.platform == "android" || device.platform == "ios"
-                        UiRow(device.name, icon = if (phone) Icons.Phone else Icons.Computer) {
+                        UiRow(device.name, icon = if (device.phone) Icons.Phone else Icons.Computer) {
                             if (device.current) {
                                 UiBadge(stringResource(Res.string.this_device), tone = Tone.Accent)
                             } else {
                                 val label = stringResource(Res.string.sign_out_device, device.name)
-                                UiIconButton(Icons.Close, label, { model.signOutDevice(device) }, Modifier.offset(x = 8.dp), enabled = !task.busy)
+                                UiIconButton(Icons.Close, label, { actions.signOutDevice(device.id) }, Modifier.offset(x = 8.dp), enabled = !state.busy)
                             }
                         }
                     }
@@ -119,19 +122,19 @@ fun SettingsScreen(model: SettingsModel, onMembers: (Workspace) -> Unit, modifie
         Open.Nothing -> Unit
         Open.Name -> NameDialog(
             stringResource(Res.string.name), stringResource(Res.string.name), stringResource(Res.string.save),
-            state.user?.name.orEmpty(), task, close,
-        ) { model.rename(it, close) }
+            state.me?.name.orEmpty(), state.busy, state.failed, close,
+        ) { actions.rename(it, close) }
         Open.NewWorkspace -> NameDialog(
             stringResource(Res.string.new_workspace), stringResource(Res.string.workspace_name), stringResource(Res.string.create),
-            "", task, close,
-        ) { model.createWorkspace(it, close) }
-        Open.Workspaces -> Workspaces(model, close) { show(Open.NewWorkspace) }
-        Open.SignOut -> SignOut(model, task, close)
+            "", state.busy, state.failed, close,
+        ) { actions.createWorkspace(it, close) }
+        Open.Workspaces -> Workspaces(state, actions::chooseWorkspace, close) { show(Open.NewWorkspace) }
+        Open.SignOut -> SignOut(state, actions::signOut, close)
     }
 }
 
 @Composable
-internal fun Workspace.kind() = stringResource(if (personal) Res.string.personal else Res.string.shared)
+private fun WorkspaceItem.kind() = stringResource(if (personal) Res.string.personal else Res.string.shared)
 
 @Composable
 internal fun LoadingRow() {
@@ -139,9 +142,7 @@ internal fun LoadingRow() {
 }
 
 @Composable
-private fun Look(appearance: Appearance) {
-    val theme by appearance.theme.collectAsStateWithLifecycle()
-    val language by appearance.language.collectAsStateWithLifecycle()
+private fun Look(theme: ThemeChoice, language: String?, actions: SettingsActions) {
     UiCard(title = stringResource(Res.string.look)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Setting(stringResource(Res.string.theme)) {
@@ -151,14 +152,14 @@ private fun Look(appearance: Appearance) {
                         ThemeChoice.Light to stringResource(Res.string.theme_light),
                         ThemeChoice.Dark to stringResource(Res.string.theme_dark),
                     ),
-                    theme, appearance::theme, Modifier.fillMaxWidth(),
+                    theme, actions::theme, Modifier.fillMaxWidth(),
                 )
             }
             Setting(stringResource(Res.string.language)) {
                 UiChoice(
                     // Each in its own words, so anyone can find theirs.
                     listOf(null to stringResource(Res.string.language_system), "en" to "English", "id" to "Indonesia"),
-                    language, appearance::language, Modifier.fillMaxWidth(),
+                    language, actions::language, Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -179,32 +180,31 @@ private fun NameDialog(
     label: String,
     button: String,
     start: String,
-    task: TaskState,
+    busy: Boolean,
+    failed: String?,
     onClose: () -> Unit,
     onDone: (String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(start) }
     UiDialog(title, onClose, actions = {
         UiButton(stringResource(Shared.string.cancel), onClose, kind = ButtonKind.Secondary)
-        UiButton(button, { onDone(name) }, busy = task.busy)
+        UiButton(button, { onDone(name) }, busy = busy)
     }) {
-        UiField(label, name, { name = it }, kind = FieldKind.Name, error = task.refused?.let { reasonText(it.key) }, onDone = { onDone(name) })
+        UiField(label, name, { name = it }, kind = FieldKind.Name, error = failed?.let { reasonText(it) }, onDone = { onDone(name) })
     }
 }
 
 @Composable
-private fun Workspaces(model: SettingsModel, onClose: () -> Unit, onNew: () -> Unit) {
-    val all by model.workspace.all.collectAsStateWithLifecycle()
-    val current by model.workspace.current.collectAsStateWithLifecycle()
+private fun Workspaces(state: SettingsUiState, onChoose: (String) -> Unit, onClose: () -> Unit, onNew: () -> Unit) {
     UiDialog(stringResource(Res.string.workspace), onClose, actions = {
         UiButton(stringResource(Res.string.new_workspace), onNew, kind = ButtonKind.Secondary, icon = Icons.Plus)
     }) {
         UiCard {
-            all.orEmpty().forEachIndexed { index, workspace ->
+            state.workspaces.forEachIndexed { index, workspace ->
                 if (index > 0) UiDivider()
-                val on = workspace.id == current?.id
+                val on = workspace.id == state.workspace?.id
                 UiRow(workspace.name, detail = workspace.kind(), chosen = on, onClick = {
-                    model.choose(workspace.id)
+                    onChoose(workspace.id)
                     onClose()
                 }) { if (on) UiIcon(Icons.Check, color = Ui.colors.accentText) }
             }
@@ -213,14 +213,13 @@ private fun Workspaces(model: SettingsModel, onClose: () -> Unit, onNew: () -> U
 }
 
 @Composable
-private fun SignOut(model: SettingsModel, task: TaskState, onClose: () -> Unit) {
-    val status by model.status.collectAsStateWithLifecycle()
+private fun SignOut(state: SettingsUiState, onSignOut: () -> Unit, onClose: () -> Unit) {
     UiDialog(stringResource(Res.string.sign_out_title), onClose, actions = {
         UiButton(stringResource(Shared.string.cancel), onClose, kind = ButtonKind.Secondary)
-        UiButton(stringResource(Res.string.sign_out), model::signOut, kind = ButtonKind.Danger, busy = task.busy)
+        UiButton(stringResource(Res.string.sign_out), onSignOut, kind = ButtonKind.Danger, busy = state.busy)
     }) {
         UiText(stringResource(Res.string.sign_out_text), color = Ui.colors.text2)
-        if (status.unsent > 0) UiNotice(stringResource(Res.string.sign_out_unsent), tone = Tone.Warn)
-        task.refused?.let { UiNotice(reasonText(it.key)) }
+        if (state.unsent) UiNotice(stringResource(Res.string.sign_out_unsent), tone = Tone.Warn)
+        state.failed?.let { UiNotice(reasonText(it)) }
     }
 }

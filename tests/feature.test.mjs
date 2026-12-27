@@ -9,7 +9,7 @@ import { ROOT, run } from './helpers.mjs';
 const KEPT = [
   'proto', 'backend/Cargo.toml', 'backend/migrations', 'backend/crates/server/Cargo.toml', 'backend/crates/server/src/lib.rs',
   'sdk/Cargo.toml', 'sdk/crates/sdk/Cargo.toml', 'sdk/crates/sdk/src/lib.rs',
-  'apps/settings.gradle.kts', 'apps/shared/app/build.gradle.kts', 'apps/shared/app/src/commonMain',
+  'apps/settings.gradle.kts', 'apps/shared/app/build.gradle.kts', 'apps/shared/app/src/commonMain', 'apps/shared/feature',
   'apps/shared/driver/src/commonMain/kotlin/app/foundation/driver/Driver.kt',
   'web/src/lib/api/services.ts', 'web/src/lib/i18n', 'web/src/routes/(app)',
 ];
@@ -121,12 +121,14 @@ inBox('--ui adds a screen, its place in the menu and its words', (it) => {
   const { code, stderr } = it.feature('new', 'order_items', '--fields', 'title:text', '--ui', 'all', '--write-only');
   assert.equal(code, 0, stderr);
   const app = 'apps/shared/app/src/commonMain/kotlin/app/foundation/app';
-  assert.match(it.read(`${app}/App.kt`), /Tab\(Route\.OrderItems, .*\n.*Tab\(Route\.Settings/);
-  assert.match(it.read(`${app}/App.kt`), /entry<Route\.OrderItems> \{ OrderItemsScreen\(koinViewModel\(\)\) \}/);
-  for (const line of ['data object OrderItems : Route', 'Route.OrderItems -> "order_items"', '"order_items" -> Route.OrderItems']) {
-    assert.ok(it.read(`${app}/Routes.kt`).includes(line), line);
-  }
-  assert.ok(it.read(`${app}/Parts.kt`).includes('viewModelOf(::OrderItemsModel)'));
+  assert.match(it.read(`${app}/App.kt`), /Tab\(OrderItemsPlace, .*\n.*Tab\(SettingsPlace/);
+  assert.match(it.read(`${app}/App.kt`), /orderItemsEntries\(\)\n.*settingsEntries/);
+  assert.match(it.read(`${app}/Places.kt`), /^import .*\.orderItemsPlaces\n[^]*\n {8}orderItemsPlaces\(\)\n/m);
+  assert.match(it.read(`${app}/Modules.kt`), /^import .*\.orderItemsModule\n[^]*\n {4}orderItemsModule\(\),\n/m);
+  const feature = 'apps/shared/feature/order_items/src/commonMain/kotlin/app/foundation/feature/order_items';
+  assert.ok(it.read(`${feature}/OrderItemsModule.kt`).includes('viewModelOf(::OrderItemsViewModel)'));
+  assert.ok(it.read(`${feature}/OrderItemsPlaces.kt`).includes('data object OrderItemsPlace : NavKey'));
+  assert.doesNotMatch(it.read(`${feature}/OrderItemsScreen.kt`), /app\.foundation\.(driver|proto)/);
   assert.ok(it.read('apps/settings.gradle.kts').includes('":shared:feature:order_items",'));
   assert.ok(it.read('apps/shared/app/build.gradle.kts').includes('implementation(projects.shared.feature.orderItems)'));
   assert.ok(it.read('web/src/lib/api/services.ts').includes('orderItems: writes(OrderItems),'));
@@ -190,7 +192,7 @@ test('names that would not work are refused with a reason', () => {
       [['devices', '--fields', 'a:text'], /already/],
       [['auth', '--fields', 'a:text'], /already/],
       [['status', '--fields', 'a:text'], /Driver\.kt/],
-      [['members', '--fields', 'a:text', '--ui', 'compose'], /Routes\.kt/],
+      [['members', '--fields', 'a:text', '--ui', 'compose'], /SettingsPlaces\.kt/],
       [['home', '--fields', 'a:text', '--ui', 'web'], /en\.ts/],
       [['orders', '--fields', 'title'], /title:text/],
       [['orders', '--fields', 'title:string'], /text, int, money/],

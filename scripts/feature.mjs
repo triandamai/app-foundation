@@ -87,7 +87,10 @@ function describe({ name, one, fields: written, files, compose, web }) {
     if (pattern.test(read(path))) throw new Stop(`${path.split('/').at(-1)} uses the name ${name} for something else. Choose another name.`);
   };
   clash('apps/shared/driver/src/commonMain/kotlin/app/foundation/driver/Driver.kt', new RegExp(`\\b(val|fun) ${camel}\\b`));
-  if (compose) clash('apps/shared/app/src/commonMain/kotlin/app/foundation/app/Routes.kt', new RegExp(`\\b(object|class) ${service}\\b`));
+  if (compose) {
+    const places = readdirSync(at('apps/shared/feature'), { recursive: true }).filter((file) => file.endsWith('Places.kt'));
+    for (const file of places) clash(`apps/shared/feature/${file}`, new RegExp(`\\b(object|class) ${service}Place\\b`));
+  }
   if (web) clash('web/src/lib/i18n/en.ts', new RegExp(`^\\t${camel}: \\{`, 'm'));
 
   let item = one ? pascal(one) : singular(service);

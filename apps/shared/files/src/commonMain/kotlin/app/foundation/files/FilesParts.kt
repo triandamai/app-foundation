@@ -34,8 +34,6 @@ import app.foundation.designsystem.UiRow
 import app.foundation.designsystem.UiToast
 import app.foundation.designsystem.reasonText
 import app.foundation.files.resources.*
-import app.foundation.proto.file_transfers.Transfer
-import app.foundation.proto.file_transfers.TransferState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -43,16 +41,16 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Attaches files. Not there while nothing can be added. */
 @Composable
-fun AddFilesButton(model: FilesModel) {
-    val list by model.list.collectAsStateWithLifecycle()
+fun AddFilesButton(viewModel: FilesViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var asking by remember { mutableStateOf(false) }
-    if (list.can_add) {
-        UiIconButton(Icons.Paperclip, stringResource(Res.string.attach), { if (model.photosApart) asking = true else model.add(photos = false) })
+    if (state.canAdd) {
+        UiIconButton(Icons.Paperclip, stringResource(Res.string.attach), { if (state.photosApart) asking = true else viewModel.add(photos = false) })
     }
     if (asking) {
         val choose = { photos: Boolean ->
             asking = false
-            model.add(photos)
+            viewModel.add(photos)
         }
         UiDialog(stringResource(Res.string.attach), { asking = false }) {
             UiCard {
@@ -66,61 +64,56 @@ fun AddFilesButton(model: FilesModel) {
 
 /** The files, or nothing if there are none. */
 @Composable
-fun FileList(model: FilesModel) {
-    val list by model.list.collectAsStateWithLifecycle()
-    if (list.items.isEmpty()) return
+fun FileList(viewModel: FilesViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    if (state.files.isEmpty()) return
     UiCard(title = stringResource(Res.string.files)) {
-        list.items.forEachIndexed { index, transfer ->
-            val file = transfer.stored ?: return@forEachIndexed
+        state.files.forEachIndexed { index, file ->
             key(file.id) {
                 if (index > 0) UiDivider()
-                FileRow(transfer, model)
+                FileRow(file, viewModel)
             }
         }
     }
 }
 
 @Composable
-private fun FileRow(transfer: Transfer, model: FilesModel) {
-    val file = transfer.stored ?: return
-    val failed = transfer.state == TransferState.TRANSFER_STATE_FAILED
-    // Another device is still sending it.
-    val coming = transfer.state == TransferState.TRANSFER_STATE_COMING
-    val downloading = transfer.state == TransferState.TRANSFER_STATE_DOWNLOADING
+private fun FileRow(file: FileItem, viewModel: FilesViewModel) {
+    val failed = file.status == FileStatus.Failed
+    // Coming: another device is still sending it.
+    val opens = file.status != FileStatus.Coming && file.status != FileStatus.Fetching
     UiRow(
         title = file.name,
-        detail = when (transfer.state) {
-            TransferState.TRANSFER_STATE_WAITING -> stringResource(Res.string.waiting)
-            TransferState.TRANSFER_STATE_UPLOADING -> stringResource(Res.string.sending, transfer.percent)
-            TransferState.TRANSFER_STATE_COMING -> stringResource(Res.string.coming)
-            TransferState.TRANSFER_STATE_DOWNLOADING -> stringResource(Res.string.fetching, transfer.percent)
-            TransferState.TRANSFER_STATE_FAILED -> reasonText(transfer.problem)
-            else -> sizeText(file.size)
+        detail = when (file.status) {
+            FileStatus.Waiting -> stringResource(Res.string.waiting)
+            FileStatus.Sending -> stringResource(Res.string.sending, file.percent)
+            FileStatus.Coming -> stringResource(Res.string.coming)
+            FileStatus.Fetching -> stringResource(Res.string.fetching, file.percent)
+            FileStatus.Failed -> reasonText(file.problem.orEmpty())
+            FileStatus.Ready -> sizeText(file.size)
         },
         detailTone = if (failed) Tone.Danger else Tone.Neutral,
-        start = { Preview(transfer.preview_path, file.type, model) },
-        onClick = if (coming || downloading) null else ({ model.open(file.id) }),
+        start = { Preview(file, viewModel) },
+        onClick = { viewModel.open(file.id) }.takeIf { opens },
     ) {
         Row {
-            if (failed) UiIconButton(Icons.Retry, stringResource(Res.string.retry_file, file.name), { model.retry(file.id) })
-            UiIconButton(Icons.Close, stringResource(Res.string.remove_file, file.name), { model.remove(file.id) })
+            if (failed) UiIconButton(Icons.Retry, stringResource(Res.string.retry_file, file.name), { viewModel.retry(file.id) })
+            UiIconButton(Icons.Close, stringResource(Res.string.remove_file, file.name), { viewModel.remove(file.id) })
         }
     }
 }
 
 @Composable
-private fun Preview(path: String, type: String, model: FilesModel) {
-    val picture by produceState<ImageBitmap?>(null, path) {
-        value = if (path.isEmpty()) {
-            null
-        } else {
-            model.picture(path)?.let { bytes -> withContext(Dispatchers.Default) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() } }
+private fun Preview(file: FileItem, viewModel: FilesViewModel) {
+    val picture by produceState<ImageBitmap?>(null, file.preview) {
+        value = file.preview?.let { viewModel.picture(it) }?.let { bytes ->
+            withContext(Dispatchers.Default) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() }
         }
     }
     Box(Modifier.size(40.dp).clip(Shapes.small).background(Ui.colors.surface2), contentAlignment = Alignment.Center) {
         val shown = picture
         if (shown == null) {
-            UiIcon(if (type.startsWith("image/")) Icons.Photo else Icons.File, size = 20.dp)
+            UiIcon(if (file.type.startsWith("image/")) Icons.Photo else Icons.File, size = 20.dp)
         } else {
             Image(shown, null, Modifier.size(40.dp), contentScale = ContentScale.Crop)
         }
@@ -138,21 +131,21 @@ private fun sizeText(bytes: Long): String {
 
 /** What happened to a file, with undo after removing one. Put it above the rest of the screen. */
 @Composable
-fun BoxScope.FilesToast(model: FilesModel) {
-    val news by model.news.collectAsStateWithLifecycle()
-    val list by model.list.collectAsStateWithLifecycle()
+fun BoxScope.FilesToast(viewModel: FilesViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val news = state.news
     val removed = stringResource(Res.string.removed)
     val undo = stringResource(Res.string.undo)
     val failed = (news as? FilesNews.Failed)?.key?.let { key ->
-        val megabytes = (list.largest_file / (1024 * 1024)).toInt()
+        val megabytes = (state.largest / (1024 * 1024)).toInt()
         if (key == "file_too_large" && megabytes > 0) stringResource(Res.string.too_large, megabytes) else reasonText(key)
     }
     val toast = remember(news, failed) {
-        when (val now = news) {
+        when (news) {
             null -> null
-            is FilesNews.Removed -> Toast(removed, undo) { model.undoRemove(now.id) }
+            is FilesNews.Removed -> Toast(removed, undo) { viewModel.undoRemove(news.id) }
             is FilesNews.Failed -> Toast(failed.orEmpty())
         }
     }
-    UiToast(toast, model::forgetNews)
+    UiToast(toast, viewModel::forgetNews)
 }

@@ -14,12 +14,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
-data class NoteState(
+data class NoteUiState(
     val loading: Boolean = true,
-    val draft: NoteDraft = NoteDraft(),
+    val title: String = "",
+    val body: String = "",
+    val pinned: Boolean = false,
+    /** It has been saved before. */
+    val exists: Boolean = false,
+    /** Deleted elsewhere. */
+    val gone: Boolean = false,
+    val unsaved: Boolean = false,
+    /** Someone else changed it in the meantime. */
+    val conflict: Boolean = false,
     /** The key of what went wrong. */
     val problem: String? = null,
 )
@@ -31,15 +39,18 @@ data class NoteState(
  * @param isNew starts with an empty page instead of loading.
  * @param appScope outlives the screen, so the last words are handed over when it closes.
  */
-class NoteModel(
+class NoteViewModel(
     private val driver: Driver,
     private val workspace: CurrentWorkspace,
     private val appScope: CoroutineScope,
     private val noteId: String,
     isNew: Boolean,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(NoteState(loading = !isNew))
-    val state: StateFlow<NoteState> = mutable.asStateFlow()
+    private val mutable = MutableStateFlow(NoteUiState(loading = !isNew))
+    val state: StateFlow<NoteUiState> = mutable.asStateFlow()
+
+    /** What the SDK reported, with what was typed since. */
+    private var draft = NoteDraft()
 
     /** The number of the last change made here. */
     private var last = 0L
@@ -64,22 +75,27 @@ class NoteModel(
 
     private suspend fun workspaceId() = workspace.current.filterNotNull().first().id
 
-    private fun show(report: Watched<NoteDraft>) = mutable.update { now ->
-        val draft = report.answer
+    private fun show(report: Watched<NoteDraft>) {
+        val reported = report.answer
         when {
-            draft == null -> now.copy(loading = false, problem = report.problem)
+            reported == null -> mutable.update { it.copy(loading = false, problem = report.problem) }
             // It doesn't know the last letters yet. Another report follows.
-            draft.number < last -> now
-            else -> NoteState(loading = false, draft = draft)
+            reported.number < last -> Unit
+            else -> {
+                draft = reported
+                mutable.value = reported.shown()
+            }
         }
     }
 
     private fun edit(change: NoteDraft.() -> NoteDraft) {
-        val draft = mutable.updateAndGet { it.copy(draft = it.draft.change(), problem = null) }.draft
-        last = maxOf(last, draft.number) + 1
+        val edited = draft.change()
+        draft = edited
+        mutable.update { edited.shown().copy(loading = it.loading) }
+        last = maxOf(last, edited.number) + 1
         val number = last
         appScope.launch {
-            attempt { driver.noteDrafts.edit(workspaceId(), noteId, number, draft.title, draft.body, draft.pinned, draft.version) }
+            attempt { driver.noteDrafts.edit(workspaceId(), noteId, number, edited.title, edited.body, edited.pinned, edited.version) }
         }
     }
 
@@ -93,3 +109,15 @@ class NoteModel(
         mutable.update { it.copy(problem = refused.key) }
     }
 }
+
+private fun NoteDraft.shown() = NoteUiState(
+    loading = false,
+    title = title,
+    body = body,
+    pinned = pinned,
+    exists = exists,
+    gone = gone,
+    unsaved = unsaved,
+    conflict = conflict,
+    problem = problem.ifEmpty { null },
+)

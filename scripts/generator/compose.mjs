@@ -19,8 +19,10 @@ export function composeFiles(feature) {
 `,
     [`${texts}/values/strings.xml`]: RESOURCES({ title: words, text: `No ${words.toLowerCase()} yet` }),
     [`${texts}/values-id/strings.xml`]: RESOURCES({ title: words, text: 'Belum ada isinya' }),
-    [`${folder}/src/commonMain/${code}/${service}Model.kt`]: model(feature),
+    [`${folder}/src/commonMain/${code}/${service}ViewModel.kt`]: viewModel({ ...feature, ...titled(feature) }),
     [`${folder}/src/commonMain/${code}/${service}Screen.kt`]: screen(feature),
+    [`${folder}/src/commonMain/${code}/${service}Places.kt`]: places(feature),
+    [`${folder}/src/commonMain/${code}/${service}Module.kt`]: module(feature),
     [`${folder}/src/desktopTest/${code}/${service}ScreenTest.kt`]: test({ name, item, service, words, ...titled(feature) }),
   };
 }
@@ -29,22 +31,23 @@ export function composeFiles(feature) {
 function titled({ fields, words }) {
   const texts = fields.filter((field) => field.type === 'text');
   const field = texts.find((text) => !text.optional) ?? texts[0];
-  if (!field) return { title: 'stringResource(Res.string.title)', record: '', given: '', shown: words };
+  if (!field) return { titleType: '', from: '', title: 'stringResource(Res.string.title)', row: '', given: '', shown: words };
   return {
-    record: ' record ->',
-    title: field.optional ? `record.${field.name} ?: stringResource(Res.string.title)` : `record.${field.name}`,
+    titleType: `, val title: String${field.optional ? '?' : ''}`,
+    from: `, it.${field.name}`,
+    row: ' row ->',
+    title: field.optional ? 'row.title ?: stringResource(Res.string.title)' : 'row.title',
     given: `, ${field.name} = "First"`,
     shown: 'First',
   };
 }
 
-const model = ({ name, camel, item, service }) => `package app.foundation.feature.${name}
+const viewModel = ({ name, camel, item, service, titleType, from }) => `package app.foundation.feature.${name}
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.foundation.driver.CurrentWorkspace
 import app.foundation.driver.Driver
-import app.foundation.proto.${name}.${item}
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,27 +59,63 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-data class ${service}State(
+/** One in the list. */
+data class ${item}Row(val id: String${titleType})
+
+data class ${service}UiState(
     /** Null while loading. */
-    val items: List<${item}>? = null,
+    val rows: List<${item}Row>? = null,
     /** The key of what went wrong. */
     val problem: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ${service}Model(private val driver: Driver, workspace: CurrentWorkspace) : ViewModel() {
+class ${service}ViewModel(private val driver: Driver, workspace: CurrentWorkspace) : ViewModel() {
     private val attempts = MutableStateFlow(0)
 
-    val state: StateFlow<${service}State> = combine(workspace.current, attempts) { workspace, _ -> workspace?.id }
-        .flatMapLatest { workspaceId -> if (workspaceId == null) flowOf(${service}State()) else read(workspaceId) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ${service}State())
+    val state: StateFlow<${service}UiState> = combine(workspace.current, attempts) { workspace, _ -> workspace?.id }
+        .flatMapLatest { workspaceId -> if (workspaceId == null) flowOf(${service}UiState()) else read(workspaceId) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ${service}UiState())
 
     fun tryAgain() {
         attempts.value++
     }
 
-    private fun read(workspaceId: String): Flow<${service}State> =
-        driver.${camel}.watchList(workspaceId = workspaceId).map { ${service}State(it.answer?.items, it.problem) }
+    private fun read(workspaceId: String): Flow<${service}UiState> =
+        driver.${camel}.watchList(workspaceId = workspaceId).map { report ->
+            ${service}UiState(report.answer?.items?.map { ${item}Row(it.id${from}) }, report.problem)
+        }
+}
+`;
+
+const places = ({ name, camel, service }) => `package app.foundation.feature.${name}
+
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.modules.PolymorphicModuleBuilder
+import kotlinx.serialization.modules.subclass
+
+@Serializable
+data object ${service}Place : NavKey
+
+/** So that they can be saved. */
+fun PolymorphicModuleBuilder<NavKey>.${camel}Places() {
+    subclass(${service}Place::class)
+}
+
+fun EntryProviderScope<NavKey>.${camel}Entries() {
+    entry<${service}Place> { ${service}Route() }
+}
+`;
+
+const module = ({ name, camel, service }) => `package app.foundation.feature.${name}
+
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+fun ${camel}Module() = module {
+    viewModelOf(::${service}ViewModel)
 }
 `;
 
@@ -113,24 +152,30 @@ import app.foundation.designsystem.resources.Res as Shared
 import app.foundation.designsystem.resources.try_again
 import app.foundation.feature.${feature.name}.resources.*
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun ${feature.service}Screen(model: ${feature.service}Model) {
-    val state by model.state.collectAsStateWithLifecycle()
+fun ${feature.service}Route(viewModel: ${feature.service}ViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ${feature.service}Screen(state, viewModel::tryAgain)
+}
+
+@Composable
+fun ${feature.service}Screen(state: ${feature.service}UiState, onTryAgain: () -> Unit) {
     UiScreen(stringResource(Res.string.title)) {
-        val items = state.items
+        val rows = state.rows
         val problem = state.problem
         when {
             problem != null -> UiEmpty(Icons.Alert, reasonText(problem), null) {
-                UiButton(stringResource(Shared.string.try_again), model::tryAgain, kind = ButtonKind.Secondary)
+                UiButton(stringResource(Shared.string.try_again), onTryAgain, kind = ButtonKind.Secondary)
             }
-            items == null -> Loading()
-            items.isEmpty() -> UiEmpty(Icons.Folder, stringResource(Res.string.none), null)
+            rows == null -> Loading()
+            rows.isEmpty() -> UiEmpty(Icons.Folder, stringResource(Res.string.none), null)
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
             ) {
-                items(items, { it.id }) {${titled(feature).record}
+                items(rows, { it.id }) {${titled(feature).row}
                     Column(Modifier.animateItem()) {
                         UiRow(${titled(feature).title})
                         UiDivider()
@@ -187,7 +232,7 @@ class ${service}ScreenTest {
     @Composable
     private fun Screen() {
         val scope = rememberCoroutineScope()
-        ${service}Screen(remember { ${service}Model(server.driver, CurrentWorkspace(server.driver, scope)) })
+        ${service}Route(remember { ${service}ViewModel(server.driver, CurrentWorkspace(server.driver, scope)) })
     }
 
     @Test
