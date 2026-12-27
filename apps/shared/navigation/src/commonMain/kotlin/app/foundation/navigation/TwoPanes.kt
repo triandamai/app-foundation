@@ -1,4 +1,4 @@
-package app.foundation.app
+package app.foundation.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

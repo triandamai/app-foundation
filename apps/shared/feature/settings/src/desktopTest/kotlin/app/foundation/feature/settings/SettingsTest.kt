@@ -105,16 +105,16 @@ private class World(var role: Role = Role.ROLE_OWNER) {
 private typealias WorkspaceDone = app.foundation.proto.workspaces.Done
 
 @Composable
-private fun Settings(world: World, onMembers: (Workspace) -> Unit = {}) {
+private fun Settings(world: World, onMembers: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    val model = remember { SettingsModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), Appearance(world.server.driver.preferences)) }
-    SettingsScreen(model, onMembers)
+    val model = remember { SettingsViewModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), Appearance(world.server.driver.preferences)) }
+    SettingsRoute(onMembers, model)
 }
 
 @Composable
 private fun Members(world: World, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    MembersScreen(remember { MembersModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), "shop") }, onBack)
+    MembersRoute("shop", onBack, remember { MembersViewModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), "shop") })
 }
 
 class SettingsTest {
@@ -181,7 +181,7 @@ class SettingsTest {
 
     @Test
     fun `creates a workspace and goes there`() {
-        var members: Workspace? = null
+        var members: String? = null
         screenTest(screen = { Settings(world) { members = it } }) {
             onNodeWithText("Only you").performClick()
             press("New workspace")
@@ -189,7 +189,7 @@ class SettingsTest {
             press("Create")
             onNodeWithText("Garden").assertIsDisplayed()
             onNodeWithText("Members").performClick()
-            assertEquals("new", members?.id)
+            assertEquals("new", members)
         }
     }
 
@@ -215,9 +215,9 @@ class SettingsTest {
     @Test
     fun `the language changes at once`() = screenTest(screen = {
         val scope = rememberCoroutineScope()
-        val model = remember { SettingsModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), Appearance(world.server.driver.preferences)) }
-        val language by model.appearance.language.collectAsStateWithLifecycle()
-        UiTheme(language = language ?: "en") { SettingsScreen(model, {}) }
+        val model = remember { SettingsViewModel(world.server.driver, CurrentWorkspace(world.server.driver, scope), Appearance(world.server.driver.preferences)) }
+        val state by model.state.collectAsStateWithLifecycle()
+        UiTheme(language = state.language ?: "en") { SettingsRoute({}, model) }
     }) {
         onNodeWithText("Indonesia").performScrollTo().performClick()
         onNodeWithText("Pengaturan").assertExists()

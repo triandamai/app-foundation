@@ -16,6 +16,7 @@ kotlin {
             api(projects.shared.driver)
             implementation(projects.shared.designsystem)
             implementation(projects.shared.files)
+            implementation(projects.shared.navigation)
             implementation(projects.shared.feature.account)
             implementation(projects.shared.feature.notes)
             implementation(projects.shared.feature.settings)

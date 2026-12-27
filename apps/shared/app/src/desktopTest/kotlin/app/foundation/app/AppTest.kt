@@ -3,7 +3,10 @@
 package app.foundation.app
 
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,6 +18,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import app.foundation.feature.notes.NotePlace
+import app.foundation.feature.notes.NotesPlace
+import app.foundation.feature.notes.ProblemsPlace
+import app.foundation.feature.settings.MembersPlace
+import app.foundation.feature.settings.SettingsPlace
+import app.foundation.navigation.Navigator
+import app.foundation.navigation.rememberNavigator
 import app.foundation.proto.note_drafts.EditDraft
 import app.foundation.proto.notes.CreateNote
 import app.foundation.proto.notes.DeleteNote
@@ -23,6 +33,10 @@ import app.foundation.proto.notes.GetNotes
 import app.foundation.proto.notes.ListNotes
 import app.foundation.proto.notes.Note
 import app.foundation.proto.notes.NoteList
+import app.foundation.proto.sync.HereRequest
+import app.foundation.proto.sync.Place
+import app.foundation.proto.sync.ProblemList
+import app.foundation.proto.sync.ProblemsRequest
 import app.foundation.proto.sync.SyncStatus
 import app.foundation.proto.workspaces.ListRequest
 import app.foundation.proto.workspaces.Workspace
@@ -36,6 +50,7 @@ import app.foundation.testing.screenTest
 import app.foundation.testing.seen
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
 
 class AppTest {
     private fun server() = FakeServer().apply {
@@ -136,12 +151,44 @@ class AppTest {
 
     @Test
     fun `the place in the app survives being saved`() {
-        val stack = BackStack().apply {
-            tab(Route.Settings)
-            open(Route.Members("w1"))
+        lateinit var navigator: Navigator
+        var shown by mutableStateOf(true)
+        screenTest(screen = {
+            // Keeps what the system would keep when it closes the app.
+            rememberSaveableStateHolder().let { if (shown) it.SaveableStateProvider("app") { navigator = rememberNavigator(NotesPlace, places) } }
+        }) {
+            for (open in listOf(MembersPlace("w1"), NotePlace("1", isNew = true), ProblemsPlace)) {
+                navigator.tab(SettingsPlace)
+                navigator.open(open)
+                val before = navigator
+                shown = false
+                waitForIdle()
+                shown = true
+                waitForIdle()
+                assertNotSame(before, navigator)
+                assertEquals(listOf(SettingsPlace, open), navigator.places.toList())
+            }
         }
-        val saved = with(BackStack.saver) { SaverScope { true }.save(stack)!! }
-        assertEquals(listOf(Route.Settings, Route.Members("w1")), BackStack.saver.restore(saved)!!.routes.toList())
+    }
+
+    @Test
+    fun `members and refused changes open and close`() {
+        val server = server()
+        server.on<ListRequest>("workspaces/List") { WorkspaceList(listOf(Workspace(id = "w", name = "Corner shop"))) }
+        server.on<HereRequest>("sync/Here") { Place("w") }
+        server.on<ProblemsRequest>("sync/Problems") { ProblemList() }
+        server.status(SyncStatus(signed_in = true, online = true, problems = 1))
+        screenTest(Size.Phone, screen = { App(server.driver) }) {
+            seen("Review").performClick()
+            seen("Everything is saved").assertIsDisplayed()
+            onNodeWithContentDescription("Back").performClick()
+            seen("Shopping")
+            tab("Settings").performClick()
+            seen("Members").performClick()
+            onNodeWithContentDescription("Back").performClick()
+            seen("Members").assertIsDisplayed()
+            tab("Settings").assertIsDisplayed()
+        }
     }
 
     @Test

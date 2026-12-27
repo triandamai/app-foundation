@@ -42,7 +42,7 @@ import kotlin.test.assertEquals
 @Composable
 private fun Screen(server: FakeServer) {
     val scope = rememberCoroutineScope()
-    val model = remember { FilesModel(server.driver, CurrentWorkspace(server.driver, scope), "notes", "1") }
+    val model = remember { FilesViewModel(server.driver, CurrentWorkspace(server.driver, scope), "notes", "1") }
     UiScreen("Holiday", actions = { AddFilesButton(model) }) {
         UiPage { FileList(model) }
         FilesToast(model)

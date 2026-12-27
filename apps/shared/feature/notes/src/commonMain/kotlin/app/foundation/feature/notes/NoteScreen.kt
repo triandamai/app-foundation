@@ -1,5 +1,6 @@
 package app.foundation.feature.notes
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -23,30 +24,65 @@ import app.foundation.designsystem.reasonText
 import app.foundation.feature.notes.resources.*
 import app.foundation.files.AddFilesButton
 import app.foundation.files.FileList
-import app.foundation.files.FilesModel
 import app.foundation.files.FilesToast
+import app.foundation.files.FilesViewModel
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/** @param onOpen opens another note. */
+@Composable
+fun NoteRoute(
+    id: String,
+    isNew: Boolean,
+    onDelete: () -> Unit,
+    onOpen: (String) -> Unit,
+    onBack: (() -> Unit)?,
+    viewModel: NoteViewModel = koinViewModel { parametersOf(id, isNew) },
+    files: FilesViewModel = koinViewModel { parametersOf("notes", id) },
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    NoteScreen(
+        state,
+        onTitle = viewModel::title,
+        onBody = viewModel::body,
+        onPin = viewModel::pin,
+        onDelete = onDelete,
+        onUseTheirs = viewModel::useTheirs,
+        onKeepMine = viewModel::keepMine,
+        onSaveCopy = { viewModel.saveCopy(onOpen) },
+        onBack = onBack,
+        attach = { AddFilesButton(files) },
+        files = { FileList(files) },
+        toast = { FilesToast(files) },
+    )
+}
 
 @Composable
 fun NoteScreen(
-    model: NoteModel,
-    files: FilesModel,
+    state: NoteUiState,
+    onTitle: (String) -> Unit,
+    onBody: (String) -> Unit,
+    onPin: () -> Unit,
     onDelete: () -> Unit,
-    onOpen: (String) -> Unit,
+    onUseTheirs: () -> Unit,
+    onKeepMine: () -> Unit,
+    onSaveCopy: () -> Unit,
     /** Null where the list is beside it. */
     onBack: (() -> Unit)?,
+    attach: @Composable () -> Unit,
+    files: @Composable () -> Unit,
+    toast: @Composable BoxScope.() -> Unit,
 ) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val draft = state.draft
     UiScreen(
         title = "",
         onBack = onBack,
         actions = {
-            if (!state.loading && !draft.gone) {
-                UiIconButton(Icons.Pin, stringResource(Res.string.pin), model::pin, selected = draft.pinned)
+            if (!state.loading && !state.gone) {
+                UiIconButton(Icons.Pin, stringResource(Res.string.pin), onPin, selected = state.pinned)
             }
-            if (draft.exists) {
-                AddFilesButton(files)
+            if (state.exists) {
+                attach()
                 UiIconButton(Icons.Trash, stringResource(Res.string.delete), onDelete)
             }
         },
@@ -56,26 +92,26 @@ fun NoteScreen(
                 UiSkeleton(Modifier.width(200.dp).height(24.dp))
                 UiSkeleton(Modifier.height(120.dp).width(320.dp))
             }
-            draft.gone && !draft.unsaved -> UiEmpty(Icons.Notes, stringResource(Res.string.gone), stringResource(Res.string.gone_text))
+            state.gone && !state.unsaved -> UiEmpty(Icons.Notes, stringResource(Res.string.gone), stringResource(Res.string.gone_text))
             else -> UiPage(gap = 16.dp) {
-                if (draft.gone) {
+                if (state.gone) {
                     UiNotice(stringResource(Res.string.gone_text), tone = Tone.Warn) {
-                        UiButton(stringResource(Res.string.save_copy), { model.saveCopy(onOpen) }, kind = ButtonKind.Secondary)
+                        UiButton(stringResource(Res.string.save_copy), onSaveCopy, kind = ButtonKind.Secondary)
                     }
                 }
-                if (draft.conflict) {
+                if (state.conflict) {
                     UiNotice(stringResource(Res.string.conflict), tone = Tone.Warn) {
-                        UiButton(stringResource(Res.string.use_theirs), model::useTheirs, kind = ButtonKind.Secondary)
-                        UiButton(stringResource(Res.string.keep_mine), model::keepMine, kind = ButtonKind.Secondary)
+                        UiButton(stringResource(Res.string.use_theirs), onUseTheirs, kind = ButtonKind.Secondary)
+                        UiButton(stringResource(Res.string.keep_mine), onKeepMine, kind = ButtonKind.Secondary)
                     }
                 }
-                (state.problem ?: draft.problem.ifEmpty { null })?.let { UiNotice(reasonText(it)) }
-                UiWriting(stringResource(Res.string.title), draft.title, model::title, large = true)
-                UiWriting(stringResource(Res.string.write), draft.body, model::body, Modifier.heightIn(min = 240.dp))
+                state.problem?.let { UiNotice(reasonText(it)) }
+                UiWriting(stringResource(Res.string.title), state.title, onTitle, large = true)
+                UiWriting(stringResource(Res.string.write), state.body, onBody, Modifier.heightIn(min = 240.dp))
                 // Those of a note that is gone went with it.
-                if (!draft.gone) FileList(files)
+                if (!state.gone) files()
             }
         }
-        FilesToast(files)
+        toast()
     }
 }

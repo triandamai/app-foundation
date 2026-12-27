@@ -47,13 +47,26 @@ import app.foundation.designsystem.reasonText
 import app.foundation.designsystem.resources.Res as Shared
 import app.foundation.designsystem.resources.try_again
 import app.foundation.feature.notes.resources.*
-import app.foundation.proto.notes.Note
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
+fun NotesRoute(
+    viewModel: NotesViewModel,
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    onProblems: () -> Unit,
+    openId: String? = null,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    NotesScreen(state, viewModel::search, viewModel::tryAgain, onOpen, onNew, onProblems, openId = openId)
+}
+
+@Composable
 fun NotesScreen(
-    model: NotesModel,
+    state: NotesUiState,
+    onSearch: (String) -> Unit,
+    onTryAgain: () -> Unit,
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onProblems: () -> Unit,
@@ -61,19 +74,15 @@ fun NotesScreen(
     openId: String? = null,
     list: LazyListState = rememberLazyListState(),
 ) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val search by model.search.collectAsStateWithLifecycle()
-    val status by model.status.collectAsStateWithLifecycle()
-
     UiScreen(
         title = stringResource(Res.string.notes),
         modifier = modifier,
         actions = { UiIconButton(Icons.Plus, stringResource(Res.string.new_note), onNew) },
     ) {
         Column {
-            UiSearch(stringResource(Res.string.search), search, model::search, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-            Offline(!status.online)
-            if (status.problems > 0) {
+            UiSearch(stringResource(Res.string.search), state.search, onSearch, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            Offline(!state.online)
+            if (state.refusedChanges > 0) {
                 UiNotice(
                     stringResource(Res.string.problems_count),
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -85,10 +94,10 @@ fun NotesScreen(
             val problem = state.problem
             when {
                 problem != null -> UiEmpty(Icons.Alert, reasonText(problem), null) {
-                    UiButton(stringResource(Shared.string.try_again), model::tryAgain, kind = ButtonKind.Secondary)
+                    UiButton(stringResource(Shared.string.try_again), onTryAgain, kind = ButtonKind.Secondary)
                 }
                 notes == null -> Loading()
-                notes.isEmpty() && search.isBlank() -> UiEmpty(
+                notes.isEmpty() && state.search.isBlank() -> UiEmpty(
                     Icons.Notes, stringResource(Res.string.no_notes), stringResource(Res.string.no_notes_text),
                 ) { UiButton(stringResource(Res.string.new_note), onNew, icon = Icons.Plus) }
                 notes.isEmpty() -> UiEmpty(
@@ -112,9 +121,8 @@ fun NotesScreen(
 }
 
 @Composable
-private fun NoteRow(note: Note, chosen: Boolean, onClick: () -> Unit) {
-    val firstLine = note.body?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
-    UiRow(note.title, detail = firstLine, chosen = chosen, onClick = onClick) {
+private fun NoteRow(note: NoteItem, chosen: Boolean, onClick: () -> Unit) {
+    UiRow(note.title, detail = note.firstLine, chosen = chosen, onClick = onClick) {
         if (note.pinned) UiIcon(Icons.Pin)
     }
 }
@@ -154,17 +162,17 @@ fun NoNoteScreen() {
 
 /** "Note deleted", with undo. Put it above everything, since the note itself has closed. */
 @Composable
-fun BoxScope.NotesToast(model: NotesModel) {
-    val deleted by model.deleted.collectAsStateWithLifecycle()
-    val refused by model.refused.collectAsStateWithLifecycle()
-    val failed = refused?.let { reasonText(it.key) }
+fun BoxScope.NotesToast(viewModel: NotesViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val deleted = state.deleted
+    val failed = state.failed?.let { reasonText(it) }
     val (text, undo) = stringResource(Res.string.deleted) to stringResource(Res.string.undo)
     val toast = remember(deleted, failed) {
         when {
             failed != null -> Toast(failed)
-            deleted != null -> deleted?.let { id -> Toast(text, undo) { model.undoDelete(id) } }
+            deleted != null -> Toast(text, undo) { viewModel.undoDelete(deleted) }
             else -> null
         }
     }
-    UiToast(toast, model::forgetMessage)
+    UiToast(toast, viewModel::forgetMessage)
 }

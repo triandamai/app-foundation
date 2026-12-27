@@ -20,15 +20,15 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 
 /** When a note is saved, and what happens to conflicts, is tested in the SDK. */
-class NoteModelTest {
+class NoteViewModelTest {
     private val fake = FakeNotes(MILK)
     private val server = fake.server
     private val store = ViewModelStore()
 
-    private fun test(id: String?, steps: suspend TestScope.(NoteModel) -> Unit) = runTest {
+    private fun test(id: String?, steps: suspend TestScope.(NoteViewModel) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val model = NoteModel(server.driver, CurrentWorkspace(server.driver, backgroundScope), this, id ?: "new", isNew = id == null)
+            val model = NoteViewModel(server.driver, CurrentWorkspace(server.driver, backgroundScope), this, id ?: "new", isNew = id == null)
             store.put("note", model)
             if (id != null) runCurrent()
             steps(model)
@@ -44,7 +44,7 @@ class NoteModelTest {
         note.title("Shop")
         note.body("Tea")
         note.pin()
-        assertEquals("Shop", note.state.value.draft.title, "shown before the SDK has answered")
+        assertEquals("Shop", note.state.value.title, "shown before the SDK has answered")
         runCurrent()
         val sent = server.asked<EditDraft>()
         assertEquals(listOf(1L, 2L, 3L), sent.map { it.number })
@@ -56,7 +56,7 @@ class NoteModelTest {
         assertFalse(note.state.value.loading)
         note.title("Garden")
         runCurrent()
-        assertEquals("Garden", note.state.value.draft.title)
+        assertEquals("Garden", note.state.value.title)
         store.clear()
         runCurrent()
         assertEquals("Garden", fake.notes.getValue("new").title)
@@ -70,11 +70,13 @@ class NoteModelTest {
         server.on<GetDraft>("note_drafts/Get") { NoteDraft(id = "1", number = 1, title = "Sho") }
         server.changed()
         runCurrent()
-        assertEquals("Shop", note.state.value.draft.title)
+        assertEquals("Shop", note.state.value.title)
         server.on<GetDraft>("note_drafts/Get") { NoteDraft(id = "1", number = 2, title = "Shop", exists = true, version = 9) }
         server.changed()
         runCurrent()
-        assertEquals(9, note.state.value.draft.version)
+        note.title("Shops")
+        runCurrent()
+        assertEquals(9, server.asked<EditDraft>().last().version, "it goes on from what the SDK said last")
     }
 
     @Test
@@ -91,24 +93,24 @@ class NoteModelTest {
     fun `someone else's edit appears`() = test("1") { note ->
         fake.elsewhere("1", "Groceries")
         runCurrent()
-        assertEquals("Groceries", note.state.value.draft.title)
+        assertEquals("Groceries", note.state.value.title)
     }
 
     @Test
     fun `a conflict is a choice`() {
-        for ((choose, title) in listOf(NoteModel::keepMine to "Shopping today", NoteModel::useTheirs to "Groceries")) {
+        for ((choose, title) in listOf(NoteViewModel::keepMine to "Shopping today", NoteViewModel::useTheirs to "Groceries")) {
             fake.put(MILK)
             test("1") { note ->
                 note.title("Shopping today")
                 runCurrent()
                 fake.elsewhere("1", "Groceries")
                 runCurrent()
-                assertTrue(note.state.value.draft.conflict)
-                assertEquals("Shopping today", note.state.value.draft.title)
+                assertTrue(note.state.value.conflict)
+                assertEquals("Shopping today", note.state.value.title)
                 choose(note)
                 runCurrent()
-                assertFalse(note.state.value.draft.conflict)
-                assertEquals(title, note.state.value.draft.title)
+                assertFalse(note.state.value.conflict)
+                assertEquals(title, note.state.value.title)
             }
             assertEquals(title, fake.notes.getValue("1").title)
         }
@@ -120,7 +122,7 @@ class NoteModelTest {
         runCurrent()
         fake.elsewhere("1", null)
         runCurrent()
-        assertTrue(note.state.value.draft.gone)
+        assertTrue(note.state.value.gone)
         var opened: String? = null
         note.saveCopy { opened = it }
         runCurrent()
@@ -141,7 +143,7 @@ class NoteModelTest {
         note.title("Shop")
         runCurrent()
         assertEquals("storage", note.state.value.problem)
-        assertEquals("Shop", note.state.value.draft.title)
+        assertEquals("Shop", note.state.value.title)
         note.title("Shopp")
         assertEquals(null, note.state.value.problem)
     }

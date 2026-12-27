@@ -18,6 +18,7 @@ import app.foundation.designsystem.UiNotice
 import app.foundation.designsystem.reasonText
 import app.foundation.feature.account.resources.*
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 
 private val FIELDS = mapOf(
     Step.SignIn to setOf("email", "password"),
@@ -28,15 +29,20 @@ private val FIELDS = mapOf(
 )
 
 @Composable
-fun SignInScreen(model: SignInModel) {
-    val state by model.state.collectAsStateWithLifecycle()
+fun SignInRoute(viewModel: SignInViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SignInScreen(state, viewModel)
+}
+
+@Composable
+fun SignInScreen(state: SignInUiState, actions: SignInActions) {
     val language = AppLanguage.current
-    val go = { model.go(language) }
+    val go = { actions.go(language) }
     val shown = FIELDS.getValue(state.step)
 
     // Beside its input if it has one here, otherwise above the button.
     @Composable
-    fun wrong(field: String) = state.refused?.takeIf { it.field == field }?.let { reasonText(it.key) }
+    fun wrong(field: String) = state.problem?.takeIf { state.problemField == field }?.let { reasonText(it) }
 
     UiFocused(
         title = stringResource(
@@ -56,19 +62,19 @@ fun SignInScreen(model: SignInModel) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if ("email" in shown) {
                 UiField(
-                    stringResource(Res.string.email), state.email, model::email,
+                    stringResource(Res.string.email), state.email, actions::email,
                     kind = FieldKind.Email, error = wrong("email"), last = state.step == Step.Create, onDone = go,
                 )
             }
             if ("code" in shown) {
                 UiField(
-                    stringResource(Res.string.code), state.code, model::code,
+                    stringResource(Res.string.code), state.code, actions::code,
                     kind = FieldKind.Code, error = wrong("code"), last = state.step == Step.SignInCode, onDone = go,
                 )
             }
             if ("name" in shown) {
                 UiField(
-                    stringResource(Res.string.name), state.name, model::name,
+                    stringResource(Res.string.name), state.name, actions::name,
                     kind = FieldKind.Name, error = wrong("name"), last = false,
                 )
             }
@@ -79,14 +85,14 @@ fun SignInScreen(model: SignInModel) {
                     else -> Res.string.new_password
                 }
                 UiField(
-                    stringResource(label), state.password, model::password,
+                    stringResource(label), state.password, actions::password,
                     kind = if (state.step == Step.SignIn) FieldKind.Password else FieldKind.NewPassword,
                     hint = if (state.step == Step.SignIn) null else stringResource(Res.string.password_hint),
                     error = wrong("password"), onDone = go,
                 )
             }
         }
-        state.refused?.let { if (it.field !in shown) UiNotice(reasonText(it.key)) }
+        state.problem?.let { if (state.problemField !in shown) UiNotice(reasonText(it)) }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val wide = Modifier.fillMaxWidth()
@@ -106,33 +112,33 @@ fun SignInScreen(model: SignInModel) {
             )
             if (state.googlePage != null && !state.codeStep) {
                 UiButton(
-                    stringResource(Res.string.google), model::google, wide,
+                    stringResource(Res.string.google), actions::google, wide,
                     ButtonKind.Secondary, enabled = state.busy == null, busy = state.busy == Button.Google,
                 )
             }
             when {
                 // Nothing tells the app that they closed the browser.
-                state.busy == Button.Google -> UiButton(stringResource(Res.string.cancel), model::stopGoogle, wide, ButtonKind.Quiet)
+                state.busy == Button.Google -> UiButton(stringResource(Res.string.cancel), actions::stopGoogle, wide, ButtonKind.Quiet)
                 state.step == Step.SignIn -> {
                     UiButton(
-                        stringResource(Res.string.email_code), { model.signInWithCode(language) }, wide,
+                        stringResource(Res.string.email_code), { actions.signInWithCode(language) }, wide,
                         ButtonKind.Secondary, enabled = state.busy == null, busy = state.busy == Button.Code,
                     )
                     UiButton(
-                        stringResource(Res.string.forgot_password), { model.resetPassword(language) }, wide,
+                        stringResource(Res.string.forgot_password), { actions.resetPassword(language) }, wide,
                         ButtonKind.Quiet, enabled = state.busy == null, busy = state.busy == Button.Reset,
                     )
-                    UiButton(stringResource(Res.string.create_account), model::createAccount, wide, ButtonKind.Quiet)
+                    UiButton(stringResource(Res.string.create_account), actions::createAccount, wide, ButtonKind.Quiet)
                 }
                 state.codeStep -> {
                     val wait = state.waitSeconds
                     UiButton(
                         if (wait > 0) stringResource(Res.string.new_code_in, wait) else stringResource(Res.string.new_code),
-                        { model.sendAgain(language) }, wide, ButtonKind.Secondary, enabled = wait == 0 && state.busy == null, busy = state.busy == Button.Code,
+                        { actions.sendAgain(language) }, wide, ButtonKind.Secondary, enabled = wait == 0 && state.busy == null, busy = state.busy == Button.Code,
                     )
-                    UiButton(stringResource(Res.string.other_email), model::back, wide, ButtonKind.Quiet)
+                    UiButton(stringResource(Res.string.other_email), actions::back, wide, ButtonKind.Quiet)
                 }
-                else -> UiButton(stringResource(Res.string.have_account), model::back, wide, ButtonKind.Quiet)
+                else -> UiButton(stringResource(Res.string.have_account), actions::back, wide, ButtonKind.Quiet)
             }
         }
     }

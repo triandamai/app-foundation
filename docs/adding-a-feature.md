@@ -84,13 +84,34 @@ Mark its reads with `// Can be watched.` in `orders.proto`, so that screens can 
 Skip this step for a feature that only makes sense online. The apps can call it anyway, and get `offline` without a connection.
 
 ## 8. Show it in the apps
-Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts. The model only passes on what the SDK reports:
+Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts. A feature has four files:
+
+| File | Holds |
+|---|---|
+| `OrdersViewModel.kt` | Calls the SDK, and turns what it reports into one `OrdersUiState` of your own classes |
+| `OrdersScreen.kt` | `OrdersRoute` gets the view model from Koin. `OrdersScreen` draws the state |
+| `OrdersPlaces.kt` | The places of the feature, and what is shown there, for Navigation 3 |
+| `OrdersModule.kt` | Its Koin module |
 
 ```kotlin
-driver.orders.watchList(workspaceId = workspaceId).map { OrdersState(it.answer?.items, it.problem) }
+// Show: reports again after every change, from this device or another. Works offline.
+driver.orders.watchList(workspaceId = workspaceId).collect { report ->
+    mutable.update { it.copy(orders = report.answer?.items?.map(Order::shown), problem = report.problem) }
+}
+
+// Change: returns once it's saved on this device. The SDK sends it when it can.
+try {
+    driver.orders.create(Uuid.generateV7().toString(), title, workspaceId)
+} catch (refused: Refused) {
+    mutable.update { it.copy(failed = refused.key) }
+}
 ```
 
-Add the typed client to `Driver.kt`, the module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`, the model to `Parts.kt`, and the screen to `Routes.kt` and `App.kt`.
+Then add one line for the feature to each of these:
+
+1. The typed client to `Driver.kt`.
+2. The module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`.
+3. `ordersModule()` to `Modules.kt`, `ordersPlaces()` to `Places.kt`, and `ordersEntries()` with its tab to `App.kt`.
 
 ## 9. Show it on the website
 Create `web/src/lib/features/orders/` and `web/src/routes/(app)/orders/`, modelled on the ones for `notes`. The [Svelte skill](../plugins/foundation/skills/svelte-ui/SKILL.md) explains the parts.
