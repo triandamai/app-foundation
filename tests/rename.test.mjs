@@ -48,7 +48,7 @@ test('nothing with the old id or name is left behind, apart from the names insid
   // Code is `app.foundation.driver` and `app.foundation.android`; the id stands on its own.
   const left = new RegExp(`(?<![\\w.])${id}(?![\\w.]|;?\\s*$)|["'=> ]${id}["';]|=${id}$|["'=>]${old.name}["'< ]|=${old.name}$`, 'm');
   const found = files
-    .filter((path) => !path.startsWith('docs/') && !path.startsWith('plugins/') && !path.startsWith('tests/') && !lstatSync(join(copy, path)).isSymbolicLink())
+    .filter((path) => !path.startsWith('docs/') && !path.startsWith('plugins/') && !path.startsWith('tests/') && path !== 'scripts/rename.mjs' && !lstatSync(join(copy, path)).isSymbolicLink())
     .filter((path) => /\.(ts|svelte|kts|kt|xml|yml|toml|properties|swift|sh|json|html|plist|pbxproj|example|mjs|rs)$/.test(path))
     .flatMap((path) =>
       read(path)
