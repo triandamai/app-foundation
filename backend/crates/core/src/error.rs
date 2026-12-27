@@ -115,6 +115,11 @@ impl From<sqlx::Error> for AppError {
                 tracing::warn!(%error, "Postgres can't be reached");
                 Self::TryAgain
             }
+            // Text with a zero byte in it. Sending it again won't help.
+            sqlx::Error::Database(refused) if refused.code().as_deref() == Some("22021") => Self::Invalid {
+                key: "invalid_request",
+                field: None,
+            },
             error => Self::Internal(error.into()),
         }
     }

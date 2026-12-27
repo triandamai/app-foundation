@@ -25,6 +25,9 @@ fun reasonText(key: String): String = stringResource(
         "name_too_long" -> Res.string.reason_name_too_long
         "password_too_short" -> Res.string.reason_password_too_short
         "password_too_long" -> Res.string.reason_password_too_long
+        "required" -> Res.string.reason_required
+        "too_long" -> Res.string.reason_too_long
+        "invalid" -> Res.string.reason_invalid
         "title_required" -> Res.string.reason_title_required
         "title_too_long" -> Res.string.reason_title_too_long
         "body_too_long" -> Res.string.reason_body_too_long

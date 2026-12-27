@@ -4,6 +4,7 @@
 //! The app calls one function, [`Engine::call`], with the same messages the server understands. A
 //! feature answers from the device; anything else goes to the server.
 
+pub mod checks;
 mod engine;
 mod error;
 mod feature;

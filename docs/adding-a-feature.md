@@ -2,6 +2,14 @@
 
 The steps by hand. `notes` is a finished example to copy from.
 
+For ordinary records, a script can write a first version of all of this. It is optional, and the result is yours to change:
+
+```bash
+scripts/feature new orders --fields "title:text, total:money, paid:bool, note:text?"
+```
+
+The [add-feature skill](../plugins/foundation/skills/add-feature/SKILL.md) lists its types and options.
+
 ## 1. Describe it
 Create `proto/orders.proto`, by hand or with `scripts/proto new orders`. Then:
 

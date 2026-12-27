@@ -199,6 +199,14 @@ impl TestApp {
         Ok(Answer::decode(answer.body.as_slice()).expect("the expected message"))
     }
 
+    /// Runs SQL as it is, for data that a test only needs to be there.
+    pub async fn execute(&self, statement: &str) {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(statement.to_owned()))
+            .execute(&self.db)
+            .await
+            .expect("working SQL");
+    }
+
     /// What the server does every hour.
     pub async fn clean_up(&self) {
         self.state.clean_up().await;

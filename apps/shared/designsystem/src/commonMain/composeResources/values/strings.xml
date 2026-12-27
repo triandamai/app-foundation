@@ -24,6 +24,9 @@
     <string name="reason_name_too_long">Use a shorter name.</string>
     <string name="reason_password_too_short">Use at least 10 characters.</string>
     <string name="reason_password_too_long">Use a shorter password.</string>
+    <string name="reason_required">Fill this in.</string>
+    <string name="reason_too_long">Make this shorter.</string>
+    <string name="reason_invalid">Check this and change it.</string>
     <string name="reason_title_required">Give it a title.</string>
     <string name="reason_title_too_long">Use a shorter title.</string>
     <string name="reason_body_too_long">This text is too long. Split it in two.</string>

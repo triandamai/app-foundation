@@ -49,6 +49,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `npm test` | Tests the scripts, rules, skills and guides |
 | `scripts/proto new`, `gen`, `check`, `decode` | Creates schemas and generates Rust, Kotlin and TypeScript |
 | `npm run test:proto` | Tests that script |
+| `scripts/feature new` | Writes a first version of a feature. [Optional](docs/adding-a-feature.md) |
 | `docker compose -f infra/compose.yml up -d --wait --build` | Starts what the backend and its tests need |
 | `cd backend && cargo test --workspace` | Tests the backend |
 | `cd sdk && cargo test --workspace` | Tests the SDK against a real backend and broker |

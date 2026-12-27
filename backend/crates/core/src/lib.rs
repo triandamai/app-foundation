@@ -1,6 +1,7 @@
 //! What every feature builds on: settings, errors, the request, Postgres and Redis.
 
 pub mod changes;
+pub mod checks;
 mod commands;
 pub mod config;
 mod error;

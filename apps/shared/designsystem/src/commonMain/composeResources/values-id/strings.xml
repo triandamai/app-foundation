@@ -24,6 +24,9 @@
     <string name="reason_name_too_long">Pakai nama yang lebih pendek.</string>
     <string name="reason_password_too_short">Pakai minimal 10 karakter.</string>
     <string name="reason_password_too_long">Pakai kata sandi yang lebih pendek.</string>
+    <string name="reason_required">Isi bagian ini.</string>
+    <string name="reason_too_long">Coba persingkat.</string>
+    <string name="reason_invalid">Periksa lalu ubah bagian ini.</string>
     <string name="reason_title_required">Beri judul.</string>
     <string name="reason_title_too_long">Pakai judul yang lebih pendek.</string>
     <string name="reason_body_too_long">Teks ini terlalu panjang. Bagi menjadi dua.</string>

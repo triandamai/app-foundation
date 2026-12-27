@@ -26,5 +26,6 @@
     <string name="review">Review</string>
     <string name="discard">Discard</string>
     <string name="save_copy">Save as new note</string>
+    <string name="not_a_note">This wasn't a note.</string>
     <string name="no_problems">Everything is saved</string>
 </resources>

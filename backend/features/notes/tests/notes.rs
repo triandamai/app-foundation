@@ -94,6 +94,15 @@ async fn writing_changing_and_reading_a_note() {
 }
 
 #[tokio::test]
+async fn text_that_cannot_be_stored_is_refused_for_good() {
+    let app = app().await;
+    let ayu = Person::sign_up(&app, "ayu@example.com").await;
+    let refused = write::<_, Note>(&app, &ayu, "Create", draft(&ayu.workspace_id, "Mi\0lk")).await;
+    // Not `internal`, which a device would try again and again.
+    assert_eq!(refused.unwrap_err(), "invalid_request");
+}
+
+#[tokio::test]
 async fn an_edit_of_an_old_version_is_refused() {
     let app = app().await;
     let ayu = Person::sign_up(&app, "ayu@example.com").await;

@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { isName, pascal, RESERVED, singular, Stop } from './names.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOOLS = join(REPO, 'proto');
@@ -24,14 +25,6 @@ const WIRE = {
   sha256: '2f6cf7837d79a068024f9e2526b3f6060fd9c97cecf7edf240da0eb43a7870dc',
 };
 
-/** Words that can't name a Rust module or a Kotlin package. */
-const RESERVED = new Set(
-  ('as async await break class const continue crate do dyn else enum extern false final fn for fun gen if impl in ' +
-    'interface is let loop macro match mod move mut null object override package priv pub ref return self static ' +
-    'struct super this throw trait true try type typealias typeof unsafe unsized use val var virtual when where ' +
-    'while yield abstract become box').split(' '),
-);
-
 const USAGE = `usage:
   proto new <name>                      Create proto/<name>.proto to start from
   proto gen [name]                      Generate code for one file, or for all of them
@@ -40,13 +33,6 @@ const USAGE = `usage:
       --pick                            Choose from a list again
   proto check [--against <git ref>]     Fail if generated code is out of date or a change breaks old apps
   proto decode <name.Message> [file]    Print a binary message as text, from a file or a pipe`;
-
-class Stop extends Error {
-  constructor(message, code = 1) {
-    super(message);
-    this.code = code;
-  }
-}
 
 const usage = () => new Stop(USAGE, 2);
 const file = (name) => join(PROTO, `${name}.proto`);
@@ -295,15 +281,14 @@ function replace(from, to) {
 
 function newFile([name, ...extra]) {
   if (extra.length) throw usage();
-  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(name ?? '')) {
+  if (!isName(name)) {
     throw new Stop('Use a lowercase name, with _ between words. For example: scripts/proto new order_items');
   }
   if (RESERVED.has(name)) throw new Stop(`"${name}" is a reserved word in Rust or Kotlin. Choose another name.`);
   if (existsSync(file(name))) throw new Stop(`proto/${name}.proto already exists. Nothing was changed.`);
 
-  const service = name.split('_').map((word) => word[0].toUpperCase() + word.slice(1)).join('');
-  const singular = service.replace(/ies$/, 'y').replace(/([^sui])s$/, '$1');
-  const item = singular === service ? `${service}Item` : singular;
+  const service = pascal(name);
+  const item = singular(service);
   writeFileSync(
     file(name),
     `syntax = "proto3";

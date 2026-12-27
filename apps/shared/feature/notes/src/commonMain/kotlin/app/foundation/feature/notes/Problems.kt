@@ -39,15 +39,20 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** A change the server refused, with the note as this person left it. Null if they deleted it. */
-class NoteProblem(val id: Long, val key: String, val workspaceId: String, val note: Note?)
+/**
+ * A change the server refused, with the note as this person left it. Null if they deleted it.
+ *
+ * Changes of other features are here as well, so that none stays unseen. Add their texts when they need more.
+ */
+class NoteProblem(val id: Long, val key: String, val workspaceId: String, val note: Note?, val ofNotes: Boolean)
 
 class ProblemsModel(private val driver: Driver) : ViewModel() {
     val problems: StateFlow<List<NoteProblem>?> = driver.status.map { it.problems }.distinctUntilChanged()
         .map {
-            driver.sync.problems().items.filter { it.feature == "notes" }.map { problem ->
-                val note = problem.record.takeIf { it.size > 0 }?.let(Note.ADAPTER::decode)
-                NoteProblem(problem.id, problem.key, problem.workspace_id, note)
+            driver.sync.problems().items.map { problem ->
+                val ofNotes = problem.feature == "notes"
+                val note = problem.record.takeIf { ofNotes && it.size > 0 }?.let(Note.ADAPTER::decode)
+                NoteProblem(problem.id, problem.key, problem.workspace_id, note, ofNotes)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -92,6 +97,7 @@ fun ProblemsScreen(model: ProblemsModel, onBack: () -> Unit) {
                 UiCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         UiText(reasonText(problem.key), color = Ui.colors.warn)
+                        if (!problem.ofNotes) UiText(stringResource(Res.string.not_a_note), color = Ui.colors.text2)
                         problem.note?.let { note ->
                             UiText(note.title, style = Ui.title)
                             note.body?.let { UiText(it, color = Ui.colors.text2, maxLines = 8) }

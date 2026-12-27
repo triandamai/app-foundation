@@ -56,6 +56,17 @@ test('the design system', async ({ page }) => {
 	await look(page, 'dialog', () => expect(page.getByRole('dialog')).toBeVisible());
 });
 
+test('a long name in the menu stays on one line on a phone', async ({ page }) => {
+	await signUp(page, newEmail('ayu'), 'Ayu');
+	await page.setViewportSize({ width: 320, height: 568 });
+	const name = page.getByRole('navigation').locator('span').first();
+	const before = (await name.boundingBox())!;
+	await name.evaluate((element) => (element.textContent = 'Everything that was ordered'));
+	const after = (await name.boundingBox())!;
+	expect(after.height).toBe(before.height);
+	expect(after.width).toBeLessThanOrEqual(160);
+});
+
 test('notes', async ({ page }) => {
 	test.setTimeout(60_000);
 	await signUp(page, newEmail('ayu'), 'Ayu');

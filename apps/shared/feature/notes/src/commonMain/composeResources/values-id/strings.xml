@@ -26,5 +26,6 @@
     <string name="review">Lihat</string>
     <string name="discard">Buang</string>
     <string name="save_copy">Simpan sebagai catatan baru</string>
+    <string name="not_a_note">Ini bukan catatan.</string>
     <string name="no_problems">Semua tersimpan</string>
 </resources>

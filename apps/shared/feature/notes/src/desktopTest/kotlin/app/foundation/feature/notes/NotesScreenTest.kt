@@ -34,6 +34,7 @@ import app.foundation.testing.screenTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import okio.ByteString.Companion.encodeUtf8
 
 @Composable
 private fun current(fake: FakeNotes): CurrentWorkspace {
@@ -99,11 +100,13 @@ class NotesScreenTest {
         onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
     }
 
-    private fun problems() = FakeServer().apply {
-        val items = mutableListOf(
+    private fun problems(
+        vararg problems: Problem = arrayOf(
             Problem(id = 1, feature = "notes", key = "version_conflict", record = Note.ADAPTER.encodeByteString(MILK), workspace_id = "w"),
             Problem(id = 2, feature = "notes", key = "deleted", record = Note.ADAPTER.encodeByteString(TRIP), workspace_id = "w"),
-        )
+        ),
+    ) = FakeServer().apply {
+        val items = problems.toMutableList()
         on<ProblemsRequest>("sync/Problems") { ProblemList(items.toList()) }
         on<DismissRequest>("sync/Dismiss") { asked ->
             items.removeAll { it.id == asked.id }
@@ -123,6 +126,17 @@ class NotesScreenTest {
             onNodeWithText("Discard").performClick()
             onNodeWithText("Everything is saved").assertIsDisplayed()
             assertEquals("Shopping", server.asked<CreateNote>().single().title)
+        }
+    }
+
+    @Test
+    fun `a refused change of another feature can be seen and discarded`() {
+        val server = problems(Problem(id = 1, feature = "orders", key = "invalid", record = "not a note".encodeUtf8(), workspace_id = "w"))
+        screenTest(screen = { ProblemsScreen(remember { ProblemsModel(server.driver) }, {}) }) {
+            onNodeWithText("This wasn't a note.").assertIsDisplayed()
+            onNodeWithText("Save as new note").assertDoesNotExist()
+            onNodeWithText("Discard").performClick()
+            onNodeWithText("Everything is saved").assertIsDisplayed()
         }
     }
 

@@ -44,7 +44,8 @@ async function answer(fetch: typeof globalThis.fetch, url: string, body: BodyIni
 }
 
 function client<S extends DescService>(service: S, send: (url: string, body: BodyInit) => Promise<Uint8Array>): Client<S> {
-	const feature = service.typeName.split('.').at(-1)!.toLowerCase();
+	// `order_items` in `foundation.order_items.v1.OrderItems`
+	const feature = service.typeName.split('.').at(-3)!;
 	const methods = Object.entries(service.method as Methods).map(([name, method]) => [
 		name,
 		async (request: Record<string, unknown>) => {

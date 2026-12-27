@@ -59,13 +59,21 @@
 		display: grid;
 		align-content: center;
 		justify-items: center;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 4px;
 		min-height: 56px;
-		padding: 8px;
+		padding: 8px 4px;
 		outline-offset: -4px;
 		color: var(--ui-text-2);
 		font-size: var(--ui-text-sm);
 		font-weight: var(--ui-weight-medium);
+	}
+
+	span {
+		overflow: hidden;
+		max-width: 100%;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	a[aria-current] {

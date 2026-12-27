@@ -20,7 +20,7 @@ class FakeServer : ProtoCalls {
 
     val driver = Driver(
         calls = this,
-        events = events,
+        reported = events,
         device = NewDevice(name = "Test computer", platform = "macos"),
         preferences = object : Preferences {
             override fun read(key: String) = stored[key]

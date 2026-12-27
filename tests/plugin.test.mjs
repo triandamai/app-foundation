@@ -16,7 +16,7 @@ const RULES = [
   'strict-tdd-no-test-bypass',
   'workers-compatible',
 ];
-const SKILLS = ['attention-to-detail', 'backend-rust', 'client-sdk', 'compose-ui', 'design-taste', 'final-visual-gate', 'product-design-rules', 'realtime', 'ship', 'svelte-ui'];
+const SKILLS = ['add-feature', 'attention-to-detail', 'backend-rust', 'client-sdk', 'compose-ui', 'design-taste', 'final-visual-gate', 'product-design-rules', 'realtime', 'ship', 'svelte-ui'];
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const list = (path) => readdirSync(join(ROOT, path)).filter((name) => name !== '.DS_Store').sort();

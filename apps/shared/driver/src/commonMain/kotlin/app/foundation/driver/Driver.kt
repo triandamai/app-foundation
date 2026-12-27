@@ -21,16 +21,16 @@ import kotlinx.coroutines.flow.update
  *
  * Add a line here for each new feature.
  */
-class Driver(calls: ProtoCalls, private val events: Events, val device: NewDevice, val preferences: Preferences) {
+class Driver(calls: ProtoCalls, private val reported: Events, val device: NewDevice, val preferences: Preferences) {
     val accounts = AccountsClient(calls)
     val workspaces = WorkspacesClient(calls)
     val notes = NotesClient(calls)
     val sync = SyncClient(calls)
 
-    val status: StateFlow<SyncStatus> get() = events.status
+    val status: StateFlow<SyncStatus> get() = reported.status
 
     /** Emits now and whenever data of the feature may have changed, here or on another device. Read it again then. */
-    fun changes(feature: String): Flow<Unit> = events.changes(feature)
+    fun changes(feature: String): Flow<Unit> = reported.changes(feature)
 }
 
 /** What the SDK reports. It never loses that something changed, though several changes may arrive as one. */

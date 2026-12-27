@@ -47,4 +47,4 @@ docker compose -f infra/compose.yml up -d --wait --build
 cd sdk && cargo test --workspace
 ```
 
-Before finishing, also run `cargo fmt` and `cargo clippy --workspace --all-targets -- -D warnings`.
+Before finishing, also run `cargo fmt` and `cargo clippy --workspace --all-targets -- -D warnings`. Don't use `cargo fmt --all`: it rewrites the generated code in `proto/gen/rust`.

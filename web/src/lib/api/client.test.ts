@@ -1,4 +1,5 @@
 import { create, toBinary } from '@bufbuild/protobuf';
+import type { DescService } from '@bufbuild/protobuf';
 import { expect, test } from 'vitest';
 import { ErrorBodySchema } from '$proto/common_pb.ts';
 import { NoteSchema, Notes } from '$proto/notes_pb.ts';
@@ -26,6 +27,13 @@ test('a read has an address, an answer and no command id', async () => {
 	const { fetch, ids, urls } = server(note);
 	expect((await reads(Notes, fetch).create({ title: 'Shopping' })).title).toBe('Shopping');
 	expect([ids, urls]).toEqual([[null], ['/api/notes/Create']]);
+});
+
+test('a feature with two words keeps its name in the address', async () => {
+	const { fetch, urls } = server(note);
+	const orderItems = { ...Notes, typeName: 'foundation.order_items.v1.OrderItems' } as unknown as typeof Notes;
+	await reads(orderItems satisfies DescService, fetch).list({}).catch(() => {});
+	expect(urls).toEqual(['/api/order_items/List']);
 });
 
 test('a write that got no answer is sent again with the same id', async () => {
