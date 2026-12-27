@@ -58,7 +58,7 @@ pub(crate) async fn run(inner: Arc<Inner>, store: Arc<Store>) {
     }
 }
 
-async fn sync(inner: &Inner, store: &Store) -> Result<()> {
+async fn sync(inner: &Arc<Inner>, store: &Store) -> Result<()> {
     push(inner, store).await?;
     let needs = std::mem::take(&mut *lock(&inner.needs));
     let result = pull(inner, store, &needs).await;
@@ -71,7 +71,7 @@ async fn sync(inner: &Inner, store: &Store) -> Result<()> {
     result
 }
 
-async fn push(inner: &Inner, store: &Store) -> Result<()> {
+async fn push(inner: &Arc<Inner>, store: &Store) -> Result<()> {
     while let Some(command) = store.write(store::take_next)? {
         let feature = inner.features.get(command.feature.as_str());
         // An older version of the app can't have queued something newer, but don't get stuck on it.
@@ -103,6 +103,11 @@ async fn push(inner: &Inner, store: &Store) -> Result<()> {
             }
             Err(error) => {
                 let gone = store.write(|tx| store::refuse(tx, &command, &error.key))?;
+                if let (Some(feature), Some(ctx)) = (feature, inner.context(Uuid::now_v7()))
+                    && feature.refused(&ctx, &command.method, &command.payload, &error.key)?
+                {
+                    store.write(|tx| store::drop_problem(tx, &command.feature, &command.entity_id))?;
+                }
                 inner.refused(gone, &error);
                 // The server's copy is newer than ours.
                 lock(&inner.needs).some.insert(command.workspace_id.clone());
@@ -114,12 +119,12 @@ async fn push(inner: &Inner, store: &Store) -> Result<()> {
     Ok(())
 }
 
-async fn call<Answer: Message + Default>(inner: &Inner, path: &str, request: &impl Message) -> Result<Answer> {
+async fn call<Answer: Message + Default>(inner: &Arc<Inner>, path: &str, request: &impl Message) -> Result<Answer> {
     let answer = inner.server.call(path, Uuid::now_v7(), request.encode_to_vec()).await?;
     Ok(Answer::decode(answer.as_slice())?)
 }
 
-async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
+async fn pull(inner: &Arc<Inner>, store: &Store, needs: &Needs) -> Result<()> {
     let kept = store.read(|db| store::answer(db, LIST))?;
     let list = if needs.workspaces || kept.is_none() {
         let list: WorkspaceList = call(inner, LIST, &ListRequest {}).await?;
@@ -128,6 +133,9 @@ async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
         inner.refused(dropped, &SdkError::new("not_found"));
         if !gone.is_empty() {
             store.scrub()?;
+            if let Some(ctx) = inner.context(Uuid::nil()) {
+                gone.iter().for_each(|id| store::remove_files(&ctx.files(id)));
+            }
             inner.features.keys().for_each(|feature| inner.changed(feature));
             inner.ask_again(Some("workspaces"));
         }
@@ -151,7 +159,7 @@ async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
     Ok(())
 }
 
-async fn catch_up(inner: &Inner, store: &Store, workspace_id: &str, mut place: Option<i64>) -> Result<()> {
+async fn catch_up(inner: &Arc<Inner>, store: &Store, workspace_id: &str, mut place: Option<i64>) -> Result<()> {
     loop {
         let request = ChangesRequest {
             workspace_id: workspace_id.into(),
@@ -172,7 +180,7 @@ async fn catch_up(inner: &Inner, store: &Store, workspace_id: &str, mut place: O
     }
 }
 
-async fn apply(inner: &Inner, store: &Store, workspace_id: &str, items: Vec<Change>, seq: i64) -> Result<()> {
+async fn apply(inner: &Arc<Inner>, store: &Store, workspace_id: &str, items: Vec<Change>, seq: i64) -> Result<()> {
     // Only what happened last to a record matters.
     let mut newest: BTreeMap<(String, String), Change> = BTreeMap::new();
     for change in items {
@@ -231,7 +239,7 @@ async fn apply(inner: &Inner, store: &Store, workspace_id: &str, items: Vec<Chan
 }
 
 /// Downloads a workspace again. `seq` was read first, so whatever changes meanwhile comes after it.
-async fn reload(inner: &Inner, store: &Store, workspace_id: &str, seq: i64) -> Result<()> {
+async fn reload(inner: &Arc<Inner>, store: &Store, workspace_id: &str, seq: i64) -> Result<()> {
     let mut everything = Vec::new();
     for (name, feature) in &inner.features {
         everything.push((*name, download(inner, name, feature.as_ref(), workspace_id).await?));
@@ -251,7 +259,7 @@ async fn reload(inner: &Inner, store: &Store, workspace_id: &str, seq: i64) -> R
 }
 
 async fn download(
-    inner: &Inner,
+    inner: &Arc<Inner>,
     name: &str,
     feature: &dyn Feature,
     workspace_id: &str,

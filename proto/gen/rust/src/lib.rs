@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod common;
+pub mod file_transfers;
 pub mod files;
 pub mod note_drafts;
 pub mod notes;

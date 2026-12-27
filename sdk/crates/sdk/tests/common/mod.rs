@@ -54,15 +54,19 @@ pub async fn live() -> TestApp {
 }
 
 /// `live` passes changes on to the broker.
-#[allow(deprecated)]
 pub async fn server(live: bool) -> TestApp {
-    // Built together with the SDK, the server's HTTP client wants to know which TLS to use.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    app_with(Setup {
+    server_with(Setup {
         live,
         ..Setup::default()
     })
     .await
+}
+
+#[allow(deprecated)]
+pub async fn server_with(setup: Setup) -> TestApp {
+    // Built together with the SDK, the server's HTTP client wants to know which TLS to use.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    app_with(setup).await
 }
 
 pub fn start(url: &str, folder: PathBuf, secrets: &Secrets, events: &Events) -> Engine {

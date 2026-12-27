@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::future::poll_fn;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::Poll;
@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::account::{self, ME};
+use crate::bytes::Lines;
 use crate::feature::{Context, Feature, Service};
 use crate::server::Server;
 use crate::store::{self, Store};
@@ -51,11 +52,14 @@ pub(crate) struct Needs {
 struct Account {
     user_id: String,
     store: Arc<Store>,
+    /// For its files.
+    folder: Arc<Path>,
     tasks: Vec<JoinHandle<()>>,
 }
 
 pub(crate) struct Inner {
     pub server: Server,
+    pub lines: Lines,
     pub features: HashMap<&'static str, Box<dyn Feature>>,
     pub needs: Mutex<Needs>,
     pub wake: Notify,
@@ -111,8 +115,10 @@ impl Engine {
             tracing::error!(%error, "the data folder can't be made");
             SdkError::new("storage")
         })?;
+        let server = Server::new(&options.server_url, secrets)?;
         let inner = Arc::new(Inner {
-            server: Server::new(&options.server_url, secrets)?,
+            lines: Lines::new(server.host())?,
+            server,
             features: features.into_iter().map(|feature| (feature.name(), feature)).collect(),
             needs: Mutex::default(),
             wake: Notify::new(),
@@ -223,12 +229,7 @@ impl Inner {
             return self.answer(command_id, feature, method, &sent.payload).await;
         }
         let path = format!("{feature}/{method}");
-        if let Some(store) = self.store() {
-            let ctx = Context {
-                inner: self.clone(),
-                store,
-                command_id,
-            };
+        if let Some(ctx) = self.context(command_id) {
             if let Some(result) = account::run(&ctx, &path, &sent.payload) {
                 return result;
             }
@@ -263,11 +264,7 @@ impl Inner {
         let answer = if feature == "sync" {
             self.dispatch(&(), method, payload).await?
         } else {
-            let ctx = Context {
-                inner: self.clone(),
-                store: self.store().ok_or_else(|| SdkError::new("signed_out"))?,
-                command_id,
-            };
+            let ctx = self.context(command_id).ok_or_else(|| SdkError::new("signed_out"))?;
             match (self.features.get(feature), self.services.get(feature)) {
                 (Some(feature), _) => feature.call(&ctx, method, payload).await?,
                 (_, Some(service)) => service.call(&ctx, method, payload).await?,
@@ -379,6 +376,11 @@ impl Inner {
 
     /// Data on the device changed. Watches that show it are read again.
     pub fn changed(&self, feature: &str) {
+        for service in self.services.values() {
+            if service.depends_on().contains(&feature) {
+                service.changed();
+            }
+        }
         for watch in lock(&self.watches).values() {
             let depends = || {
                 let service = self.services.get(watch.feature.as_str());
@@ -404,6 +406,17 @@ impl Inner {
         lock(&self.account).as_ref().map(|account| account.store.clone())
     }
 
+    /// What features work with. `None` when nobody is signed in.
+    pub fn context(self: &Arc<Self>, command_id: Uuid) -> Option<Context> {
+        let account = lock(&self.account);
+        account.as_ref().map(|account| Context {
+            inner: self.clone(),
+            store: account.store.clone(),
+            folder: account.folder.clone(),
+            command_id,
+        })
+    }
+
     fn open(self: &Arc<Self>, session: &Session) -> Result<()> {
         let user_id = session.user.as_ref().map(|user| user.id.clone()).unwrap_or_default();
         // It becomes a file name.
@@ -425,16 +438,23 @@ impl Inner {
             tokio::spawn(sync::run(self.clone(), store.clone())),
             tokio::spawn(link::run(self.clone())),
         ];
+        let folder: Arc<Path> = store::files_for(&self.folder, &user_id).into();
         for service in self.services.values() {
             let service = service.clone();
             let ctx = Context {
                 inner: self.clone(),
                 store: store.clone(),
+                folder: folder.clone(),
                 command_id: Uuid::nil(),
             };
             tasks.push(tokio::spawn(async move { service.run(ctx).await }));
         }
-        *lock(&self.account) = Some(Account { user_id, store, tasks });
+        *lock(&self.account) = Some(Account {
+            user_id,
+            store,
+            folder,
+            tasks,
+        });
         self.tell_status();
         self.ask_again(None);
         Ok(())
@@ -463,13 +483,20 @@ impl Inner {
         }
         let account = self.stop_tasks();
         self.server.set_session(None);
-        if let Some(Account { user_id, tasks, store }) = account {
+        if let Some(Account {
+            user_id,
+            tasks,
+            store,
+            folder,
+        }) = account
+        {
             // Windows doesn't delete files that are in use.
             for task in tasks {
                 let _ = task.await;
             }
             drop(store);
             store::remove(&store::path_for(&self.folder, &user_id));
+            store::remove_files(&folder);
         }
         self.tell_status();
         self.ask_again(None);

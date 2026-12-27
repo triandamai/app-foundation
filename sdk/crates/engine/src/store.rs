@@ -134,6 +134,20 @@ pub fn path_for(folder: &Path, user_id: &str) -> PathBuf {
     folder.join(format!("{user_id}.db"))
 }
 
+/// Where an account's files are, in a folder for each workspace.
+pub fn files_for(folder: &Path, user_id: &str) -> PathBuf {
+    folder.join(format!("{user_id}.files"))
+}
+
+pub fn remove_files(folder: &Path) {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::error!(%error, "files couldn't be erased");
+        }
+        _ => {}
+    }
+}
+
 pub fn remove(path: &Path) {
     for end in ["", "-wal", "-shm"] {
         let mut name = path.as_os_str().to_owned();
@@ -688,6 +702,15 @@ pub fn problems(db: &Connection) -> Result<Vec<Problem>> {
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The feature shows it itself.
+pub fn drop_problem(tx: &Transaction, feature: &str, entity_id: &str) -> Result<()> {
+    tx.execute(
+        "DELETE FROM problems WHERE feature = ?1 AND entity_id = ?2",
+        [feature, entity_id],
+    )?;
+    Ok(())
 }
 
 pub fn dismiss(tx: &Transaction, id: i64) -> Result<()> {

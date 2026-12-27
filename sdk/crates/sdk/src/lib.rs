@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use foundation_client_files::{FileTransfers, Files};
 use foundation_client_notes::{NoteDrafts, Notes};
 use foundation_engine::{Engine, Feature, Listener, Options, SdkError, Service};
 use tokio::runtime::{Builder, Runtime};
@@ -11,12 +12,12 @@ uniffi::setup_scaffolding!();
 
 /// Every feature the device has. The others go to the server.
 pub fn features() -> Vec<Box<dyn Feature>> {
-    vec![Box::new(Notes)]
+    vec![Box::new(Files), Box::new(Notes)]
 }
 
 /// What is only on the device.
 pub fn services() -> Vec<Arc<dyn Service>> {
-    vec![Arc::new(NoteDrafts::default())]
+    vec![Arc::new(FileTransfers::default()), Arc::new(NoteDrafts::default())]
 }
 
 /// Where the platform keeps secrets, such as the Keychain. It may take a moment, but not long.

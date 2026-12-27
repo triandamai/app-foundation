@@ -23,6 +23,6 @@ axum.workspace = true
 prost.workspace = true
 redis.workspace = true
 sqlx.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 tower.workspace = true
 uuid.workspace = true

@@ -4,6 +4,7 @@
 pub mod google;
 
 mod database;
+mod line;
 mod mailbox;
 mod people;
 mod served;
@@ -27,6 +28,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use database::TestDatabase;
+pub use line::StorageLine;
 pub use mailbox::Mailbox;
 pub use people::{Person, new_device};
 pub use served::{Network, Served};
