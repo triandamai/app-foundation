@@ -162,7 +162,7 @@ fun BoxScope.NotesToast(model: NotesModel) {
     val toast = remember(deleted, failed) {
         when {
             failed != null -> Toast(failed)
-            deleted != null -> Toast(text, undo, model::undoDelete)
+            deleted != null -> deleted?.let { note -> Toast(text, undo) { model.undoDelete(note) } }
             else -> null
         }
     }

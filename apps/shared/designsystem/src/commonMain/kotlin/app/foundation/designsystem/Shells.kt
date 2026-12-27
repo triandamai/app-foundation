@@ -322,7 +322,7 @@ fun BoxScope.UiToast(toast: Toast?, onGone: () -> Unit) {
         ) {
             UiText(now.text, Modifier.weight(1f, fill = false).padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
             if (now.action != null) {
-                UiButton(now.action, { now.onAction(); onGone() }, kind = ButtonKind.Quiet)
+                UiButton(now.action, { onGone(); now.onAction() }, kind = ButtonKind.Quiet)
             }
         }
     }

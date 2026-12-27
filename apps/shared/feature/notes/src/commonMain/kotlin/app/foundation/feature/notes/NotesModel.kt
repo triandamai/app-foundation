@@ -57,10 +57,7 @@ class NotesModel(private val driver: Driver, private val workspace: CurrentWorks
         lastDeleted.value = note
     }
 
-    fun undoDelete() {
-        val note = lastDeleted.value ?: return
-        attempt { driver.notes.restore(note.id) }
-    }
+    fun undoDelete(note: Note) = attempt { driver.notes.restore(note.id) }
 
     fun forgetMessage() {
         lastDeleted.value = null

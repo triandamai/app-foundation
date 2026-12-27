@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.foundation.driver.CurrentWorkspace
+import app.foundation.designsystem.Toast
+import app.foundation.designsystem.UiToast
 import app.foundation.driver.Refused
 import app.foundation.proto.notes.CreateNote
 import app.foundation.proto.notes.ListNotes
@@ -98,6 +100,15 @@ class NotesScreenTest {
         onNodeWithContentDescription("Delete").performClick()
         onNodeWithText("Undo").performClick()
         onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a message closes before its button works, so it can't close what the button shows`() {
+        val happened = mutableListOf<String>()
+        screenTest(screen = { Box { UiToast(remember { Toast("Note deleted", "Undo") { happened += "undo" } }) { happened += "closed" } } }) {
+            onNodeWithText("Undo").performClick()
+            assertEquals(listOf("closed", "undo"), happened)
+        }
     }
 
     private fun problems(
