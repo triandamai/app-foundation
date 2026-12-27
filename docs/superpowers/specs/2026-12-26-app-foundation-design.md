@@ -152,6 +152,8 @@ Step 3 is how a device that was offline for months learns about deletions. If th
 
 ## 6. Client SDK
 
+> Changed on 2026-12-27: the apps now send commands and watch answers, and the SDK also keeps accounts, workspaces and unsaved text. See [offline-first](2026-12-27-offline-first-design.md). Where the two differ, that one counts.
+
 The pattern stays as in Nomi: **command** in, **event** out, **snapshot** to read.
 
 - `core` defines a `Feature` trait: its name, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.

@@ -79,13 +79,15 @@ The commands are in the [backend skill](../plugins/foundation/skills/backend-rus
 ## 7. Let the apps use it offline
 Create `sdk/features/orders/`, modelled on `sdk/features/notes`, and add it to `sdk/Cargo.toml`, `sdk/crates/sdk/Cargo.toml` and the list in `sdk/crates/sdk/src/lib.rs`. The [client SDK skill](../plugins/foundation/skills/client-sdk/SKILL.md) explains the parts.
 
+Mark its reads with `// Can be watched.` in `orders.proto`, so that screens can follow them.
+
 Skip this step for a feature that only makes sense online. The apps can call it anyway, and get `offline` without a connection.
 
 ## 8. Show it in the apps
-Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts.
+Create `apps/shared/feature/orders/`, modelled on `apps/shared/feature/notes`. The [Compose skill](../plugins/foundation/skills/compose-ui/SKILL.md) explains the parts. The model only passes on what the SDK reports:
 
 ```kotlin
-class OrdersModel(private val driver: Driver, workspace: CurrentWorkspace) : ViewModel()
+driver.orders.watchList(workspaceId = workspaceId).map { OrdersState(it.answer?.items, it.problem) }
 ```
 
 Add the typed client to `Driver.kt`, the module to `apps/settings.gradle.kts` and `apps/shared/app/build.gradle.kts`, the model to `Parts.kt`, and the screen to `Routes.kt` and `App.kt`.

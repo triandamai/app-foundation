@@ -101,8 +101,11 @@ ${edits.map((line) => `            ${line}`).join('\n')}
         })
     }
 
-    /// Needs a connection: the device doesn't keep what was deleted.
+    /// What another device deleted isn't here any more, so that needs a connection.
     async fn restore(&self, ctx: &Context, request: Restore${item}) -> Result<${item}> {
+        if let Some(record) = ctx.records::<Self>().restore(&request.id, "Restore", &request)? {
+            return Ok(record);
+        }
         ctx.remote(Self::FEATURE, "Restore", &request).await
     }
 
@@ -254,6 +257,14 @@ ${seen}
     let id = record.id.clone();
     laptop.call::<Deleted>("${name}/Delete", Delete${item} { id }).await.unwrap();
     until("it is gone from the phone", async || all(&phone).await.is_empty()).await;
+    laptop.settled().await;
+
+    laptop.offline().await;
+    let id = record.id.clone();
+    let restored: ${item} = laptop.call("${name}/Restore", Restore${item} { id }).await.unwrap();
+    assert_eq!(all(&laptop).await, [restored]);
+    laptop.online().await;
+    until("undone on the phone as well", async || all(&phone).await.len() == 1).await;
     laptop.settled().await;
     assert!(phone.problems().await.is_empty() && laptop.problems().await.is_empty());
 }

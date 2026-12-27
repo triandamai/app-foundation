@@ -6,13 +6,21 @@ description: How the Rust client SDK for the apps works. Use when adding a featu
 # Client SDK in Rust
 
 ## How it works
-The app calls `call(feature, method, request)` with the same messages as the server, and hears events.
+The SDK holds all logic. Screens send commands with the same messages as the server, and show what the SDK reports.
 
-| The feature is | A call |
+| Kotlin uses | What happens |
 |---|---|
-| In the list in `sdk/crates/sdk/src/lib.rs` | Reads and changes the data on the device. Changes are queued and sent when possible |
-| Not in the list, such as `workspaces` | Goes to the server, and answers `offline` without a connection |
-| `sync` | Is answered by the SDK: status, and changes the server refused |
+| `send(id, feature, method, request)` | Returns at once. Events with that id say `SAVED` on this device, then `DONE` or `REFUSED` with the reason. Commands run in the order they were made |
+| `watch(id, feature, method, request)` | Events with that id carry the answer, now and whenever it is different |
+| `unwatch(id)` | Stops them |
+
+| The feature is | Its commands |
+|---|---|
+| In `features()` in `sdk/crates/sdk/src/lib.rs` | Read and change the data on the device. Changes are queued and sent when possible |
+| In `services()` there | Are answered on this device only, such as `note_drafts` |
+| `accounts` and `workspaces` | Reads answer with what was last known. Changing a name and creating a workspace are queued. The rest needs a connection |
+| Not known to the SDK | Go to the server, and answer `offline` without a connection |
+| `sync` | Are answered by the engine: status, the chosen workspace, and changes the server refused |
 
 | Path | Holds |
 |---|---|
@@ -21,13 +29,17 @@ The app calls `call(feature, method, request)` with the same messages as the ser
 | `sdk/crates/sdk` | The list of features and the functions Kotlin calls. The tests are here |
 
 ## Adding a feature
-Copy `sdk/features/notes`. Implement the generated handler, `Stored`, and `Feature`, then add a line to the list. No SQL is needed: records are stored as they are, and filtered and sorted in Rust.
+Copy `sdk/features/notes`. Implement the generated handler, `Stored`, and `Feature`, then add a line to the list. No SQL is needed: records are stored as they are, and filtered and sorted in Rust. Sort here, not in the apps.
 
 - Reading and writing go through `ctx.records::<Self>()`. Use `ctx.remote(…)` for what only works online.
 - Check input with the server's rules and error keys, so mistakes show before anything is queued.
-- A command that isn't a create, update or delete of one record belongs on the server only.
+- `restore` undoes a deletion made on this device, also offline. For any other, ask the server.
+- A command that isn't a create, update, delete or restore of one record belongs on the server only.
+- Text someone is still writing belongs in a `Service`. `sdk/features/notes/src/drafts.rs` saves it after a pause, on closing, in the background and after a crash, and keeps both sides of a conflict.
 
 ## Rules
+- A listener never calls the SDK. Locks are held while it is told.
+- Whatever changes the answer to a read calls `ctx.changed("orders")`. `ctx.records` already does.
 - The app shows what is on the device. It never waits for the server to show an own change.
 - A command keeps its id and its exact bytes once it has been attempted.
 - Commands are sent in order. When one is refused, later ones for the same record go with it, and the text is kept as a problem.
