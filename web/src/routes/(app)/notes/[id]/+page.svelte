@@ -11,7 +11,7 @@
 
 {#key data.id}
 	{#if data.note || (data.isNew && !data.refused)}
-		<NoteEditor id={data.id} workspaceId={data.workspaceId} note={data.note} />
+		<NoteEditor id={data.id} workspaceId={data.workspaceId} note={data.note} files={data.files} />
 	{:else}
 		<Screen title={data.refused ? i18n.reason(data.refused) : i18n.words.notes.gone} titled="spoken" back="/notes" backOn="narrow">
 			{#if data.refused}

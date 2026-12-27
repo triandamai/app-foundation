@@ -8,5 +8,5 @@ export const load: LayoutLoad = async ({ fetch, data, depends }) => {
 	const { items: workspaces } = await needed(reads(Workspaces, fetch).list({}));
 	const workspace =
 		workspaces.find(({ id }) => id === data.chosenWorkspace) ?? workspaces.find(({ personal }) => personal) ?? workspaces[0]!;
-	return { workspaces, workspace };
+	return { workspaces, workspace, takesFiles: data.takesFiles };
 };

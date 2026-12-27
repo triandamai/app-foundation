@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const SERVER_URL = process.env.SERVER_URL ?? 'http://localhost:8090';
+const STORAGE_URL = process.env.STORAGE_URL ?? 'http://localhost:9010';
 // The same tests on what is really used: `npm run build:cloudflare`, then `E2E_TARGET=cloudflare npm run test:e2e`.
 const cloudflare = process.env.E2E_TARGET === 'cloudflare';
 
@@ -16,7 +17,7 @@ export default defineConfig({
 	webServer: {
 		command: cloudflare ? 'npm run preview:cloudflare -- --port 4180 --strictPort' : 'node build',
 		port: 4180,
-		env: { PORT: '4180', ORIGIN: 'http://localhost:4180', SERVER_URL },
+		env: { PORT: '4180', ORIGIN: 'http://localhost:4180', SERVER_URL, STORAGE_URL },
 		reuseExistingServer: false,
 		timeout: 60_000,
 	},

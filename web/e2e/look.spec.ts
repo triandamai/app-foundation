@@ -84,6 +84,22 @@ test('notes', async ({ page }) => {
 	await look(page, 'note-gone', () => expect(page.getByRole('heading', { name: 'This note is gone', level: 2 })).toBeVisible());
 });
 
+test('a note with files', async ({ page }) => {
+	test.setTimeout(60_000);
+	await signUp(page, newEmail('ayu'), 'Ayu');
+	await write(page, 'Holiday', 'Sunday, by train');
+	const picture = await page.screenshot();
+	await page.locator('input[type=file]').setInputFiles([
+		{ name: 'beach.png', mimeType: 'image/png', buffer: picture },
+		{ name: 'A plan with a rather long name for the garden behind the house.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(300_000, 1) },
+	]);
+	await expect(page.getByRole('link', { name: /garden/ })).toBeVisible();
+	// One that is on its way for as long as the pictures take.
+	await page.route('**/api/files/Upload', (route) => route.abort());
+	await page.locator('input[type=file]').setInputFiles([{ name: 'film.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(1000, 1) }]);
+	await look(page, 'files', () => expect(page.getByText('film.mp4')).toBeVisible());
+});
+
 test('settings and members', async ({ page }) => {
 	test.setTimeout(60_000);
 	await signUp(page, newEmail('ayu'), 'Ayu Lestari');

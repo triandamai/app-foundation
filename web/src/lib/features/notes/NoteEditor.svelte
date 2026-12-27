@@ -6,6 +6,10 @@
 	import { useLive } from '#lib/api/context.ts';
 	import { api } from '#lib/api/services.ts';
 	import { Task } from '#lib/api/task.svelte.ts';
+	import AddFiles from '#lib/features/files/AddFiles.svelte';
+	import FileList from '#lib/features/files/FileList.svelte';
+	import { RecordFiles, type LoadedFiles } from '#lib/features/files/recordFiles.svelte.ts';
+	import { useUploads } from '#lib/features/files/uploads.svelte.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
 	import { newId } from '#lib/id.ts';
 	import Empty from '#lib/ui/blocks/Empty.svelte';
@@ -19,7 +23,8 @@
 	import { useDeleteNote } from './context.ts';
 	import { NoteDraft } from './note.svelte.ts';
 
-	let { id, workspaceId, note }: { id: string; workspaceId: string; note: Note | null } = $props();
+	type Props = { id: string; workspaceId: string; note: Note | null; files: LoadedFiles | null };
+	let { id, workspaceId, note, files: loaded }: Props = $props();
 	const i18n = useI18n();
 	const words = $derived(i18n.words.notes);
 	const live = useLive();
@@ -42,7 +47,15 @@
 			),
 	);
 
-	onMount(() => live.listen(() => void draft.refresh()));
+	const uploads = useUploads();
+	const files = untrack(() => new RecordFiles({ workspaceId, feature: 'notes', id }, loaded, uploads));
+
+	onMount(() =>
+		live.listen(() => {
+			void draft.refresh();
+			if (loaded) void files.refresh();
+		}),
+	);
 	const saveNow = () => void draft.close();
 	// Another place in the app. The page stays, so there is time to save.
 	beforeNavigate(saveNow);
@@ -76,6 +89,7 @@
 	{#snippet actions()}
 		{#if !draft.gone}
 			<IconButton icon="pin" label={words.pin} pressed={draft.pinned} onclick={() => (draft.pinned = !draft.pinned)} />
+			{#if draft.saved && files.canAdd}<AddFiles onchoose={(chosen) => files.add(chosen)} />{/if}
 			{#if draft.saved}<IconButton icon="trash" label={words.delete} onclick={remove} />{/if}
 		{/if}
 	{/snippet}
@@ -103,6 +117,7 @@
 				{#if !draft.saved && !draft.title.trim() && draft.body.trim()}<p>{words.needsTitle}</p>{/if}
 			</div>
 			<Writing label={words.write} value={draft.body} oninput={(text) => (draft.body = text)} />
+			{#if !draft.gone}<FileList {files} />{/if}
 		</Page>
 	{/if}
 </Screen>

@@ -43,7 +43,7 @@
 	}
 
 	.body {
-		min-height: 50dvh;
+		min-height: 200px;
 	}
 
 	@media (pointer: coarse), (max-width: 440px) {

@@ -4,6 +4,8 @@
 	import { countPages, refresh } from '#lib/api/refresh.ts';
 	import type { Live } from '#lib/api/live.svelte.ts';
 	import { setLive } from '#lib/api/context.ts';
+	import { api } from '#lib/api/services.ts';
+	import { setUploads, Uploads } from '#lib/features/files/uploads.svelte.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
 	import Places from '#lib/ui/shells/Places.svelte';
 
@@ -23,6 +25,13 @@
 			return () => listeners.delete(listener);
 		},
 	});
+
+	const uploads = setUploads(
+		new Uploads(api.files, () => {
+			for (const listener of listeners) listener();
+		}),
+	);
+	onMount(() => () => uploads.stop());
 
 	onMount(() => {
 		let gone = false;
@@ -51,7 +60,15 @@
 	]);
 </script>
 
-<svelte:window ononline={() => live?.hurry()} />
+<svelte:window
+	ononline={() => {
+		live?.hurry();
+		uploads.hurry();
+	}}
+	onbeforeunload={(event) => {
+		if (uploads.busy) event.preventDefault();
+	}}
+/>
 <svelte:document
 	onvisibilitychange={() => {
 		if (document.visibilityState === 'visible') live?.seen();
