@@ -3,6 +3,7 @@ package app.foundation.driver
 import app.foundation.proto.accounts.NewDevice
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -34,7 +35,15 @@ class DesktopDriverTest {
         secrets.write("session", "two")
         assertEquals("two", secrets.read("session"))
         val file = folder.resolve("session").toPath()
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        val windows = Files.getFileAttributeView(file, AclFileAttributeView::class.java)
+        if (windows == null) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        } else {
+            // Windows itself and its administrators can always read everything.
+            val me = System.getProperty("user.name")
+            val others = windows.acl.map { it.principal().name.substringAfter('\\') } - setOf(me, "SYSTEM", "Administrators")
+            assertEquals(emptyList(), others)
+        }
         secrets.remove("session")
         assertTrue(folder.list().orEmpty().isEmpty())
     }
