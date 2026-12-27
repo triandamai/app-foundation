@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { beforeNavigate, goto, invalidate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { refresh } from '#lib/api/refresh.ts';
 	import { reads } from '#lib/api/client.ts';
 	import { useLive } from '#lib/api/context.ts';
 	import { api } from '#lib/api/services.ts';
@@ -25,7 +26,7 @@
 	const deleteNote = useDeleteNote();
 	const copying = new Task();
 
-	const changed = () => void invalidate('live:changes');
+	const changed = () => void refresh('live:changes');
 	const draft = untrack(
 		() =>
 			new NoteDraft(

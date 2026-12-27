@@ -21,7 +21,7 @@ Read `DESIGN.md` for how things should look. Copy `web/src/lib/features/notes` f
 1. Add its service to `web/src/lib/api/services.ts`.
 2. Read in `+page.ts` with `reads(Orders, fetch)`. Wrap it in `needed` if the page is nothing without it, or `maybe` if the page can show why it's missing.
 3. Call `depends('live:changes')` there, and the page reads again after every change by anyone. Members, workspaces and invitations use `live:account`.
-4. Change things with `api.orders.create(…)`. It retries safely, since each call has its own id. Then `invalidate('live:changes')`.
+4. Change things with `api.orders.create(…)`. It retries safely, since each call has its own id. Then `refresh('live:changes')` from `#lib/api/refresh.ts`. SvelteKit's own `invalidate` can lose a change while another page opens.
 5. Add its texts to `en.ts` and `id.ts`. A missing one doesn't compile.
 
 ## Rules

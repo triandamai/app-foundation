@@ -39,6 +39,31 @@ test('a change shows in another browser right away, in the list and in the open 
 	await phone.context().close();
 });
 
+test('a change that arrives while another page is opening is not lost', async ({ page, browser }) => {
+	const email = newEmail('ayu');
+	await signUp(page, email, 'Ayu');
+	await write(page, 'Shopping');
+	const phone = await another(browser, email);
+	await page.goto('/notes');
+	await page.waitForTimeout(1500);
+
+	// Opening the note takes longer than the change needs to arrive.
+	let opening = false;
+	await page.route('**/api/notes/Get', async (route) => {
+		if (!opening) {
+			opening = true;
+			await new Promise((done) => setTimeout(done, 2500));
+		}
+		await route.continue();
+	});
+	await page.getByRole('link', { name: 'Shopping' }).click();
+	await expect.poll(() => opening).toBe(true);
+	await write(phone, 'From the phone');
+	await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Shopping');
+	await expect(page.getByRole('link', { name: 'From the phone' })).toBeVisible({ timeout: 4000 });
+	await phone.context().close();
+});
+
 test('two tabs of one browser both hear about changes, also after one closes', async ({ page, browser }) => {
 	const email = newEmail('ayu');
 	await signUp(page, email, 'Ayu');

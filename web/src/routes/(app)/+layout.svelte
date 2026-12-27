@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { countPages, refresh } from '#lib/api/refresh.ts';
 	import type { Live } from '#lib/api/live.svelte.ts';
 	import { setLive } from '#lib/api/context.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
 	import Places from '#lib/ui/shells/Places.svelte';
 
 	let { children } = $props();
+	countPages();
 	const i18n = useI18n();
 
 	let live = $state.raw<Live>();
@@ -31,7 +32,7 @@
 			const connection = await brokerLive();
 			if (gone) return;
 			connection.listen((signal) => {
-				void invalidate(`live:${signal}`);
+				void refresh(`live:${signal}`);
 				if (signal === 'changes') for (const listener of listeners) listener();
 			});
 			stop = connection.start();

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto, invalidate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { refresh } from '#lib/api/refresh.ts';
 	import { useLive } from '#lib/api/context.ts';
 	import { api } from '#lib/api/services.ts';
 	import { Task } from '#lib/api/task.svelte.ts';
@@ -34,13 +35,13 @@
 			void goto(`/notes${query}`);
 			await api.notes.delete({ id: note.id });
 			deleted = note;
-			await invalidate('live:changes');
+			await refresh('live:changes');
 		}),
 	);
 	const undo = (note: Note) =>
 		task.run('main', async () => {
 			await api.notes.restore({ id: note.id });
-			await invalidate('live:changes');
+			await refresh('live:changes');
 		});
 
 	// Not right away: going online takes a moment when the page opens.
@@ -68,7 +69,7 @@
 			{query}
 			{offline}
 			onnew={() => goto(`/notes/${newId()}?new`)}
-			onretry={() => invalidate('live:changes')}
+			onretry={() => refresh('live:changes')}
 		/>
 	{/snippet}
 	{@render children()}

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
+	import { refresh } from '#lib/api/refresh.ts';
 	import { api } from '#lib/api/services.ts';
 	import { Task } from '#lib/api/task.svelte.ts';
 	import { APP_NAME } from '#lib/app.ts';
@@ -52,7 +53,7 @@
 						variant="secondary"
 						onclick={() => {
 							task.forget();
-							void invalidate('app:settings');
+							void refresh('app:settings');
 						}}
 					/>
 				{/snippet}
@@ -140,7 +141,7 @@
 									onclick={() =>
 										task.run(device.id, async () => {
 											await api.accounts.signOutDevice({ id: device.id });
-											await invalidate('app:settings');
+											await refresh('app:settings');
 										})}
 								/>
 							{/if}
@@ -164,7 +165,7 @@
 		onsave={(name) =>
 			task.run('save', async () => {
 				await api.accounts.updateMe({ name });
-				await invalidate('app:settings');
+				await refresh('app:settings');
 				close();
 			})}
 	/>

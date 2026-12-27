@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto, invalidate } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { refresh } from '#lib/api/refresh.ts';
 	import { api } from '#lib/api/services.ts';
 	import { Task } from '#lib/api/task.svelte.ts';
 	import { APP_NAME } from '#lib/app.ts';
@@ -38,7 +39,7 @@
 	const change = (name: string, work: () => Promise<unknown>) =>
 		task.run(name, async () => {
 			await work();
-			await invalidate('app:members');
+			await refresh('app:members');
 			asking = null;
 		});
 </script>

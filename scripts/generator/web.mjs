@@ -27,7 +27,7 @@ export const load: PageLoad = async ({ fetch, parent, depends }) => {
 };
 `,
     [`${route}/+page.svelte`]: `<script lang="ts">
-	import { invalidate } from '$app/navigation';
+	import { refresh } from '#lib/api/refresh.ts';
 	import { APP_NAME } from '#lib/app.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
 	import Empty from '#lib/ui/blocks/Empty.svelte';
@@ -47,7 +47,7 @@ export const load: PageLoad = async ({ fetch, parent, depends }) => {
 	{#if data.list.refused}
 		<Empty icon="alert" title={i18n.reason(data.list.refused)}>
 			{#snippet action()}
-				<Button text={i18n.words.ui.tryAgain} variant="secondary" onclick={() => invalidate('live:changes')} />
+				<Button text={i18n.words.ui.tryAgain} variant="secondary" onclick={() => refresh('live:changes')} />
 			{/snippet}
 		</Empty>
 	{:else if data.list.value?.items.length}
