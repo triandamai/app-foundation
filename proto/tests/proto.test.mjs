@@ -285,6 +285,17 @@ describe('proto', { concurrency: 4 }, () => {
     assert.match(client, /baseVersion: Long,/);
   });
 
+  test('only a method marked for it can be watched', async (t) => {
+    const box = sandbox(t);
+    const client = () => box.read('gen/kotlin/app/foundation/proto/notes/NotesClient.kt');
+    box.edit('notes.proto', '  // Can be watched.\n  rpc Get(', '  rpc Get(');
+    const { code, out } = await box.proto('gen', 'notes');
+    assert.equal(code, 0, out);
+    assert.match(client(), /fun watchList\([^)]*\): Flow<Watched<NoteList>>/);
+    assert.doesNotMatch(client(), /watchGet|watchCreate/);
+    assert.match(client(), /suspend fun get\(/);
+  });
+
   test('fields named after Kotlin words still work', async (t) => {
     const box = sandbox(t);
     box.edit('notes.proto', 'message DeleteNote {', 'message DeleteNote {\n  string value = 8;\n  string object = 9;');

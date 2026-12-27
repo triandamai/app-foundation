@@ -60,6 +60,7 @@ fun startIosDriver(serverUrl: String): RunningDriver {
         device = NewDevice(name = UIDevice.currentDevice.model, platform = "ios"),
         preferences = preferences,
         browser = IosBrowser(),
+        files = iosFiles(),
     )
 }
 

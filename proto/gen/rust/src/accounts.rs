@@ -230,6 +230,7 @@ pub trait AccountsHandler: Sync {
         ctx: &Self::Context,
         request: ResetPasswordRequest,
     ) -> impl Future<Output = Result<Session, Self::Error>> + Send;
+    /// Can be watched.
     fn options(
         &self,
         ctx: &Self::Context,
@@ -261,6 +262,7 @@ pub trait AccountsHandler: Sync {
         ctx: &Self::Context,
         request: SignOutRequest,
     ) -> impl Future<Output = Result<Done, Self::Error>> + Send;
+    /// Can be watched.
     fn me(
         &self,
         ctx: &Self::Context,
@@ -271,6 +273,7 @@ pub trait AccountsHandler: Sync {
         ctx: &Self::Context,
         request: UpdateMeRequest,
     ) -> impl Future<Output = Result<User, Self::Error>> + Send;
+    /// Can be watched.
     fn list_devices(
         &self,
         ctx: &Self::Context,

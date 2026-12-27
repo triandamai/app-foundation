@@ -1,6 +1,8 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { STORAGE_URL } from '$app/env/private';
 import { pickLanguage } from '#lib/i18n/index.ts';
 import { pickTheme } from '#lib/look.ts';
+import { allowStorage } from '#lib/server/policy.ts';
 import { renew } from '#lib/server/session.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -14,6 +16,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%language%', locals.language).replace('%theme%', locals.theme),
 	});
+	// On every page, since the browser keeps the policy of the first one it opened.
+	const policy = response.headers.get('content-security-policy');
+	if (policy) response.headers.set('content-security-policy', allowStorage(policy, STORAGE_URL));
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
 	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');

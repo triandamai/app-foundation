@@ -2,6 +2,8 @@
 package app.foundation.proto.notes
 
 import app.foundation.proto.ProtoCalls
+import app.foundation.proto.Watched
+import kotlinx.coroutines.flow.Flow
 
 class NotesClient(private val calls: ProtoCalls) {
     suspend fun create(
@@ -87,12 +89,46 @@ class NotesClient(private val calls: ProtoCalls) {
             decode = NoteList.ADAPTER,
         )
 
+    /** The answer now, and again whenever it changes. */
+    fun watchGet(
+        workspaceId: String,
+        ids: List<String> = emptyList(),
+    ): Flow<Watched<NoteList>> =
+        this.calls.watch(
+            feature = "notes",
+            method = "Get",
+            request = GetNotes(
+                workspace_id = workspaceId,
+                ids = ids,
+            ),
+            encode = GetNotes.ADAPTER,
+            decode = NoteList.ADAPTER,
+        )
+
     suspend fun list(
         search: String? = null,
         workspaceId: String,
         afterId: String? = null,
     ): NoteList =
         this.calls.call(
+            feature = "notes",
+            method = "List",
+            request = ListNotes(
+                search = search,
+                workspace_id = workspaceId,
+                after_id = afterId,
+            ),
+            encode = ListNotes.ADAPTER,
+            decode = NoteList.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchList(
+        search: String? = null,
+        workspaceId: String,
+        afterId: String? = null,
+    ): Flow<Watched<NoteList>> =
+        this.calls.watch(
             feature = "notes",
             method = "List",
             request = ListNotes(

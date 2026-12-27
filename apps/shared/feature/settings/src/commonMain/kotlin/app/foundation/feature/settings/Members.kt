@@ -39,67 +39,61 @@ import app.foundation.designsystem.resources.cancel
 import app.foundation.designsystem.resources.try_again
 import app.foundation.driver.CurrentWorkspace
 import app.foundation.driver.Driver
-import app.foundation.driver.Refused
 import app.foundation.feature.settings.resources.*
 import app.foundation.proto.workspaces.Invitation
 import app.foundation.proto.workspaces.Member
 import app.foundation.proto.workspaces.MemberList
 import app.foundation.proto.workspaces.Role
 import app.foundation.proto.workspaces.Workspace
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-data class MembersState(val list: MemberList? = null, val myId: String? = null, val refused: Refused? = null)
+data class MembersState(val list: MemberList? = null, val myId: String? = null, val problem: String? = null)
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MembersModel(
     private val driver: Driver,
     private val workspaces: CurrentWorkspace,
     private val workspaceId: String,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(MembersState())
-    val state: StateFlow<MembersState> = mutable.asStateFlow()
+    private val attempts = MutableStateFlow(0)
+    val state: StateFlow<MembersState> = attempts.flatMapLatest { read() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MembersState())
 
     /** Null when it is gone, or this person was removed from it. */
     val workspace: StateFlow<Workspace?> = workspaces.all.filterNotNull().map { all -> all.find { it.id == workspaceId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, workspaces.all.value?.find { it.id == workspaceId })
     val task = Task(viewModelScope)
 
-    init {
-        tryAgain()
-    }
-
     fun tryAgain() {
-        viewModelScope.launch { read() }
+        attempts.value++
     }
 
     fun invite(email: String, role: Role, language: String, done: () -> Unit) = task.run {
         driver.workspaces.invite(workspaceId, email, role, language)
         done()
-        read()
     }
 
     fun cancelInvitation(invitation: Invitation) = task.run {
         driver.workspaces.cancelInvitation(workspaceId, invitation.id)
-        read()
     }
 
     fun remove(member: Member, done: () -> Unit) = task.run {
         driver.workspaces.removeMember(workspaceId, member.user_id)
         done()
-        read()
     }
 
     fun changeRole(member: Member, role: Role, done: () -> Unit) = task.run {
         if (role != member.role) driver.workspaces.changeRole(workspaceId, member.user_id, role)
         done()
-        read()
     }
 
     fun leave(done: () -> Unit) = task.run {
@@ -107,12 +101,8 @@ class MembersModel(
         done()
     }
 
-    private suspend fun read() {
-        mutable.value = try {
-            MembersState(driver.workspaces.members(workspaceId), driver.accounts.me().id)
-        } catch (refused: Refused) {
-            mutable.value.copy(refused = refused)
-        }
+    private fun read() = combine(driver.workspaces.watchMembers(workspaceId), driver.accounts.watchMe()) { members, me ->
+        MembersState(members.answer, me.answer?.id, members.problem ?: me.problem)
     }
 }
 
@@ -129,21 +119,26 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
     val workspace by model.workspace.collectAsStateWithLifecycle()
     var inviting by rememberSaveable { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Asking?>(null) }
+    val invite = { open: Boolean ->
+        model.task.forget()
+        inviting = open
+    }
+    val ask = { what: Asking? ->
+        model.task.forget()
+        asking = what
+    }
     val role = workspace?.role ?: Role.ROLE_MEMBER
     val manages = role == Role.ROLE_ADMIN || role == Role.ROLE_OWNER
 
     UiScreen(stringResource(Res.string.members), onBack = onBack, actions = {
         if (manages) {
-            UiIconButton(Icons.Plus, stringResource(Res.string.invite), {
-                model.task.forget()
-                inviting = true
-            })
+            UiIconButton(Icons.Plus, stringResource(Res.string.invite), { invite(true) })
         }
     }) {
         UiPage {
-            val refused = state.refused ?: task.refused.takeIf { !inviting && asking == null }
-            refused?.let {
-                UiNotice(reasonText(it.key)) {
+            val problem = task.refused?.key.takeIf { !inviting && asking == null } ?: state.problem
+            problem?.let {
+                UiNotice(reasonText(it)) {
                     UiButton(stringResource(Shared.string.try_again), {
                         model.task.forget()
                         model.tryAgain()
@@ -152,7 +147,7 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
             }
             val list = state.list
             if (list == null) {
-                if (state.refused == null) UiCard { LoadingRow() }
+                if (state.problem == null) UiCard { LoadingRow() }
                 return@UiPage
             }
             UiCard {
@@ -160,10 +155,7 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
                     if (index > 0) UiDivider()
                     // An owner can only be changed by another owner, and nobody changes themself.
                     val changeable = manages && member.user_id != state.myId && (role == Role.ROLE_OWNER || member.role != Role.ROLE_OWNER)
-                    val change = {
-                        model.task.forget()
-                        asking = Asking.Change(member)
-                    }
+                    val change = { ask(Asking.Change(member)) }
                     UiRow(member.name, detail = member.email, onClick = change.takeIf { changeable }) {
                         UiBadge(member.role.text())
                         if (changeable) UiIcon(Icons.ChevronRight)
@@ -183,27 +175,24 @@ fun MembersScreen(model: MembersModel, onBack: () -> Unit) {
                     }
                 }
             }
-            UiButton(stringResource(Res.string.leave), {
-                model.task.forget()
-                asking = Asking.Leave
-            }, Modifier.fillMaxWidth(), ButtonKind.Secondary)
+            UiButton(stringResource(Res.string.leave), { ask(Asking.Leave) }, Modifier.fillMaxWidth(), ButtonKind.Secondary)
         }
     }
 
-    if (inviting) Invite(model, task) { inviting = false }
+    if (inviting) Invite(model, task) { invite(false) }
     when (val now = asking) {
         null -> Unit
         is Asking.Leave -> Confirm(
             stringResource(Res.string.leave_title, workspace?.name.orEmpty()), stringResource(Res.string.leave_text),
-            stringResource(Res.string.leave_short), task, { asking = null },
+            stringResource(Res.string.leave_short), task, { ask(null) },
         ) { model.leave(onBack) }
-        is Asking.Change -> Change(now.member, role, task, { asking = null }, { asking = Asking.Remove(now.member) }) {
-            model.changeRole(now.member, it) { asking = null }
+        is Asking.Change -> Change(now.member, role, task, { ask(null) }, { ask(Asking.Remove(now.member)) }) {
+            model.changeRole(now.member, it) { ask(null) }
         }
         is Asking.Remove -> Confirm(
             stringResource(Res.string.remove_title, now.member.name), stringResource(Res.string.remove_text),
-            stringResource(Res.string.remove_short), task, { asking = null },
-        ) { model.remove(now.member) { asking = null } }
+            stringResource(Res.string.remove_short), task, { ask(null) },
+        ) { model.remove(now.member) { ask(null) } }
     }
 }
 

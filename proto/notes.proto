@@ -71,6 +71,8 @@ service Notes {
   rpc Update(UpdateNote) returns (Note);
   rpc Delete(DeleteNote) returns (Deleted);
   rpc Restore(RestoreNote) returns (Note);
+  // Can be watched.
   rpc Get(GetNotes) returns (NoteList);
+  // Can be watched.
   rpc List(ListNotes) returns (NoteList);
 }

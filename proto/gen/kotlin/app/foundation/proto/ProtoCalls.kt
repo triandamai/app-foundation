@@ -2,9 +2,11 @@
 package app.foundation.proto
 
 import com.squareup.wire.ProtoAdapter
+import kotlinx.coroutines.flow.Flow
 
-/** Sends a request and returns its answer. The generated clients call it; the app provides it. */
+/** What the generated clients use. The app provides it. */
 interface ProtoCalls {
+    /** Sends a request and returns its answer. */
     suspend fun <Q : Any, R : Any> call(
         feature: String,
         method: String,
@@ -12,4 +14,16 @@ interface ProtoCalls {
         encode: ProtoAdapter<Q>,
         decode: ProtoAdapter<R>,
     ): R
+
+    /** The answer now, and again whenever it changes. */
+    fun <Q : Any, R : Any> watch(
+        feature: String,
+        method: String,
+        request: Q,
+        encode: ProtoAdapter<Q>,
+        decode: ProtoAdapter<R>,
+    ): Flow<Watched<R>>
 }
+
+/** An answer, or while there is none yet, why, such as `offline`. */
+data class Watched<out R : Any>(val answer: R? = null, val problem: String? = null)

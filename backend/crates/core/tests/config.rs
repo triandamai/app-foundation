@@ -106,3 +106,33 @@ fn google_is_off_without_keys_and_complete_with_them() {
     ]);
     assert!(elsewhere.unwrap_err().contains("GOOGLE_TOKEN_URL"));
 }
+
+#[test]
+fn files_are_off_without_storage_and_complete_with_it() {
+    assert!(load(&[("S3_REGION", "auto")]).unwrap().storage.is_none());
+    let complete = [
+        ("S3_ENDPOINT", "https://storage.example.com"),
+        ("S3_BUCKET", "files"),
+        ("S3_ACCESS_KEY", "access"),
+        ("S3_SECRET_KEY", "a-storage-secret"),
+    ];
+    let half = load(&complete[..1]).unwrap_err();
+    for name in ["S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"] {
+        assert!(half.contains(name), "{half}");
+    }
+    let config = load(&complete).unwrap();
+    assert!(!format!("{config:?}").contains("a-storage-secret"));
+    let storage = config.storage.unwrap();
+    assert_eq!(storage.largest_file, 50 * 1024 * 1024);
+    assert_eq!(storage.largest_workspace, 1024 * 1024 * 1024);
+
+    let with = |more: (&'static str, &'static str)| load(&[&[more][..], &complete].concat());
+    assert!(with(("S3_ENDPOINT", "http://storage.example.com")).is_err());
+    for number in ["0", "-1", "many"] {
+        assert!(
+            with(("FILES_LARGEST_MB", number))
+                .unwrap_err()
+                .contains("FILES_LARGEST_MB")
+        );
+    }
+}

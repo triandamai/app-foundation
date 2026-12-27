@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import java.util.Locale
 
@@ -32,6 +34,14 @@ internal actual fun SystemBars(dark: Boolean) {
             isAppearanceLightNavigationBars = !dark
         }
     }
+}
+
+internal actual val wholeScreen = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+
+@Composable
+internal actual fun NoSystemScrim() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { window?.setDimAmount(0f) }
 }
 
 actual object AppLanguage {

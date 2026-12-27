@@ -18,6 +18,7 @@ The first time, it asks which languages you want. Rust is always on. Use the arr
 |---|---|---|
 | Rust | `gen/rust/src` | Implement `OrdersHandler`; `dispatch` runs a method by name |
 | Kotlin | `gen/kotlin` | Call `OrdersClient(calls).create(id = …, title = …)` |
+| Kotlin, for a read marked `// Can be watched.` | `gen/kotlin` | Collect `client.watchList(…)`: the answer now, and again whenever it changes |
 | TypeScript | `gen/typescript` | `OrderSchema` and the `Orders` service, for `@bufbuild/protobuf` |
 
 Commit the generated code, but don't edit it. Nothing else in the repo is ever touched.
@@ -38,6 +39,7 @@ Prints a binary message as text. It also reads from a pipe.
 - **Never reuse or renumber a field.** Add new ones with new numbers. To drop one, delete it and write `reserved 4;` in its place.
 - **Mark a field `optional` if it can be missing.** In Kotlin, other text and number fields must be given; `bool` and lists have defaults.
 - Removing a method or service breaks older apps, so `check` refuses it. If no installed app uses it, list the file under `ignore` in the `breaking` part of `buf.yaml`.
+- **Write `// Can be watched.` right above the `rpc` of a read** that screens show. Leave it off anything that changes data.
 - Streaming methods aren't supported. Live updates go through MQTT.
 - 64-bit numbers arrive as `bigint` in TypeScript.
 

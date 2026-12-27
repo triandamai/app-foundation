@@ -48,6 +48,9 @@ pub struct WorkspaceList {
 pub struct CreateRequest {
     #[prost(string, tag = "1")]
     pub name: ::prost::alloc::string::String,
+    /// Made on the device, so it can be used before the server has it. The server makes one if it's missing.
+    #[prost(string, optional, tag = "2")]
+    pub id: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RenameRequest {
@@ -173,6 +176,7 @@ pub trait WorkspacesHandler: Sync {
         "RemoveMember",
         "Leave",
     ];
+    /// Can be watched.
     fn list(
         &self,
         ctx: &Self::Context,
@@ -188,6 +192,7 @@ pub trait WorkspacesHandler: Sync {
         ctx: &Self::Context,
         request: RenameRequest,
     ) -> impl Future<Output = Result<Workspace, Self::Error>> + Send;
+    /// Can be watched.
     fn members(
         &self,
         ctx: &Self::Context,
@@ -205,6 +210,7 @@ pub trait WorkspacesHandler: Sync {
         request: CancelInvitationRequest,
     ) -> impl Future<Output = Result<Done, Self::Error>> + Send;
     /// The invitations for the signed-in person's own address.
+    /// Can be watched.
     fn my_invitations(
         &self,
         ctx: &Self::Context,

@@ -13,12 +13,19 @@ unsafe_code = "deny"
 
 [workspace.dependencies]
 foundation-engine = { path = "crates/engine" }
+foundation-client-files = { path = "features/files" }
 foundation-client-notes = { path = "features/notes" }
 foundation-proto = { path = "../proto/gen/rust" }
 foundation-test-support = { path = "../backend/crates/test-support" }
 
 async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
 futures = "0.3"
+http-body = "1"
+# Only what phones and browsers make, and what needs no C compiler.
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+md-5 = "0.11"
 prost = "0.14"
 # TLS is rustls with ring and Mozilla's roots on every platform. The usual aws-lc-rs needs CMake to
 # build for phones.

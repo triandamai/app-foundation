@@ -2,6 +2,7 @@
 	import Actions from '#lib/ui/blocks/Actions.svelte';
 	import Card from '#lib/ui/blocks/Card.svelte';
 	import Empty from '#lib/ui/blocks/Empty.svelte';
+	import FileRow from '#lib/ui/blocks/FileRow.svelte';
 	import Notice from '#lib/ui/blocks/Notice.svelte';
 	import Row from '#lib/ui/blocks/Row.svelte';
 	import { icons, type IconName } from '#lib/ui/icons.ts';
@@ -103,6 +104,15 @@
 				</Row>
 				<Row title="Chosen" chosen onclick={() => {}} />
 				<Row title="Only to read" icon="computer" />
+			</Card>
+			<Card title="Files">
+				<FileRow name="beach.jpg" detail="2.4 MB" kind="picture" href="/ds">
+					{#snippet actions()}<IconButton icon="close" label="Remove beach.jpg" />{/snippet}
+				</FileRow>
+				<FileRow name="film.mp4" detail="The workspace is full. Remove files you no longer need, then try again." tone="danger">
+					{#snippet actions()}<IconButton icon="retry" label="Send film.mp4 again" /><IconButton icon="close" label="Remove film.mp4" />{/snippet}
+				</FileRow>
+				<FileRow name="voice.m4a" detail="Still being sent from another device" />
 			</Card>
 			<Card title="Loading and empty">
 				<div class="pad"><Skeleton height={24} width={200} /></div>

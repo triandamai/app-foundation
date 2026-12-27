@@ -44,7 +44,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.foundation.driver.CurrentWorkspace
 import app.foundation.driver.Driver
-import app.foundation.driver.Refused
 import app.foundation.proto.${name}.${item}
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -60,7 +59,8 @@ import kotlinx.coroutines.flow.stateIn
 data class ${service}State(
     /** Null while loading. */
     val items: List<${item}>? = null,
-    val refused: Refused? = null,
+    /** The key of what went wrong. */
+    val problem: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -75,13 +75,8 @@ class ${service}Model(private val driver: Driver, workspace: CurrentWorkspace) :
         attempts.value++
     }
 
-    private fun read(workspaceId: String): Flow<${service}State> = driver.changes("${name}").map {
-        try {
-            ${service}State(driver.${camel}.list(workspaceId = workspaceId).items)
-        } catch (refused: Refused) {
-            ${service}State(refused = refused)
-        }
-    }
+    private fun read(workspaceId: String): Flow<${service}State> =
+        driver.${camel}.watchList(workspaceId = workspaceId).map { ${service}State(it.answer?.items, it.problem) }
 }
 `;
 
@@ -124,9 +119,9 @@ fun ${feature.service}Screen(model: ${feature.service}Model) {
     val state by model.state.collectAsStateWithLifecycle()
     UiScreen(stringResource(Res.string.title)) {
         val items = state.items
-        val refused = state.refused
+        val problem = state.problem
         when {
-            refused != null -> UiEmpty(Icons.Alert, reasonText(refused.key), null) {
+            problem != null -> UiEmpty(Icons.Alert, reasonText(problem), null) {
                 UiButton(stringResource(Shared.string.try_again), model::tryAgain, kind = ButtonKind.Secondary)
             }
             items == null -> Loading()
@@ -199,7 +194,7 @@ class ${service}ScreenTest {
     fun \`a change shows by itself\`() = screenTest(screen = { Screen() }) {
         onAllNodesWithText("${shown}").assertCountEquals(${shown === words ? 2 : 1})
         items = emptyList()
-        server.changed("${name}")
+        server.changed()
         onNodeWithText("No ${words.toLowerCase()} yet").assertIsDisplayed()
     }
 

@@ -10,13 +10,19 @@ use anyhow::Context;
 use foundation_auth::Accounts;
 use foundation_core::config::Config;
 use foundation_core::{Authenticate, Feature, Redis};
+use foundation_files::Files;
 use foundation_mail::{ConsoleMailer, Mailer, SmtpMailer};
 use foundation_notes::Notes;
 use foundation_realtime::{Addresses, Broker, BrokerTokens, Realtime, deliver_forever};
+use foundation_storage::Storage;
 use foundation_workspaces::Workspaces;
 use sqlx::PgPool;
 
 pub use http::router;
+
+/// The features whose records can have files. Each has a table of the same name, with `workspace_id`
+/// and `deleted_at`.
+const WITH_FILES: &[&str] = &["notes"];
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -37,6 +43,7 @@ pub struct Services {
     pub token_secret: String,
     pub broker: foundation_core::config::Broker,
     pub google: Option<foundation_core::config::Google>,
+    pub storage: Option<foundation_core::config::Storage>,
 }
 
 impl Services {
@@ -53,6 +60,7 @@ impl Services {
             token_secret: config.token_secret.clone(),
             broker: config.broker.clone(),
             google: config.google.clone(),
+            storage: config.storage.clone(),
         })
     }
 }
@@ -67,8 +75,13 @@ impl AppState {
             token_secret,
             broker,
             google,
+            storage,
         } = services;
         let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret, google)?;
+        let files = match &storage {
+            Some(settings) => Files::new(db.clone(), Storage::new(settings)?, settings, WITH_FILES),
+            None => Files::without_storage(db.clone(), WITH_FILES),
+        };
         let mut features: Vec<Box<dyn Feature>> = vec![
             Box::new(accounts.clone()),
             Box::new(Workspaces::new(db.clone(), redis, mailer)),
@@ -80,6 +93,7 @@ impl AppState {
                     web: broker.web_url,
                 },
             )),
+            Box::new(files),
             Box::new(Notes::new(db.clone())),
         ];
         features.extend(extra);

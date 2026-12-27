@@ -8,7 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -57,7 +59,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.foundation.designsystem.resources.Res
 import app.foundation.designsystem.resources.back
 import app.foundation.designsystem.resources.close
@@ -235,11 +236,14 @@ fun UiDialog(
     actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val close by rememberUpdatedState(onClose)
     // Drawn over the system bars, so the sheet can reach the edge.
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onClose, wholeScreen) {
+        NoSystemScrim()
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Ui.colors.scrim)
-                .clickable(remember { MutableInteractionSource() }, null, onClick = onClose),
+                // Not `clickable`, which a screen reader would find as a button around everything.
+                .pointerInput(Unit) { detectTapGestures { close() } },
         ) {
             val sheet = maxWidth < 600.dp
             val shape = if (sheet) Shapes.sheet else Shapes.large
@@ -254,7 +258,7 @@ fun UiDialog(
                     .background(Ui.colors.elevated)
                     .border(1.dp, Ui.colors.border, shape)
                     // So that a tap inside doesn't close it.
-                    .clickable(remember { MutableInteractionSource() }, null, onClick = {})
+                    .pointerInput(Unit) { detectTapGestures {} }
                     .semantics { paneTitle = title }
                     .then(
                         if (sheet) {

@@ -94,7 +94,10 @@ async fn shop(app: &TestApp, ayu: &Person, budi: &Person) -> String {
         .call(
             "workspaces/Create",
             Some(&ayu.access_token),
-            &ws::CreateRequest { name: "Toko".into() },
+            &ws::CreateRequest {
+                name: "Toko".into(),
+                id: None,
+            },
         )
         .await
         .unwrap();

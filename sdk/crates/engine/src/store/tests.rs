@@ -57,7 +57,7 @@ fn from_server(store: &Store, record: ServerRecord) {
 fn edit(store: &Store, text: Option<&str>) {
     let edit = |tx: &Transaction| {
         set_local(tx, "texts", "a", "w", text.map(str::as_bytes))?;
-        queue(tx, "texts", "Update", "w", "a", b"new")
+        queue(tx, Uuid::now_v7(), "texts", "Update", "w", "a", b"new")
     };
     store.write(edit).unwrap();
 }

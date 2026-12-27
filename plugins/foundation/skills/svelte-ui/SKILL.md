@@ -33,6 +33,13 @@ Read `DESIGN.md` for how things should look. Copy `web/src/lib/features/notes` f
 - One tab holds the live connection for the whole browser and tells the others. Don't open another one.
 - The website works online only. What someone is writing is kept on screen and saved when the connection returns.
 
+## Files
+`web/src/lib/features/files` attaches files to any record: make a `RecordFiles`, and place `AddFiles` and `FileList`. `NoteEditor.svelte` shows how.
+
+- The browser sends the bytes straight to storage. Uploads belong to the layout, so they go on while other pages are open.
+- Link to `/files/<workspace>/<id>`, never to storage. Links to storage work for minutes, and this one always does.
+- `STORAGE_URL` has to be the server's `S3_ENDPOINT`. Without it the content policy stops uploads, and nothing is offered.
+
 ## Components
 - `shells` may use `blocks`, and `blocks` may use `primitives`. Never the other way.
 - They take text and callbacks. No requests, no pages, no words of their own.
@@ -55,4 +62,4 @@ cd web && npm run build && npm run test:e2e
 `look.spec.ts` draws every screen at five widths in both themes into the `test-results` folder under `screens`, and checks for overflow, small targets and accessibility. Add new screens there, and **look at the pictures**.
 
 ## Settings
-`web/cloudflare.config.ts` names the site for production and staging. `SERVER_URL` is where the Rust server is.
+`web/cloudflare.config.ts` names the site for production and staging. `SERVER_URL` is where the Rust server is, and `STORAGE_URL` where files are.

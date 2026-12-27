@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
 data class NotesState(
     /** Null while loading. */
     val notes: List<Note>? = null,
-    val refused: Refused? = null,
+    /** The key of what went wrong. */
+    val problem: String? = null,
 )
 
 /** The list of notes. It outlives an open note, so it can offer to undo a deletion. */
@@ -38,8 +39,10 @@ class NotesModel(private val driver: Driver, private val workspace: CurrentWorks
         .flatMapLatest { (workspaceId, search) -> if (workspaceId == null) flowOf(NotesState()) else read(workspaceId, search) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesState())
 
-    private val lastDeleted = MutableStateFlow<Note?>(null)
-    val deleted: StateFlow<Note?> = lastDeleted.asStateFlow()
+    private val lastDeleted = MutableStateFlow<String?>(null)
+
+    /** The id of a note that was just deleted. */
+    val deleted: StateFlow<String?> = lastDeleted.asStateFlow()
 
     private val failed = MutableStateFlow<Refused?>(null)
     val refused: StateFlow<Refused?> = failed.asStateFlow()
@@ -52,26 +55,20 @@ class NotesModel(private val driver: Driver, private val workspace: CurrentWorks
         attempts.value++
     }
 
-    fun delete(note: Note) = attempt {
-        driver.notes.delete(note.id)
-        lastDeleted.value = note
+    fun delete(id: String) = attempt {
+        driver.notes.delete(id)
+        lastDeleted.value = id
     }
 
-    fun undoDelete(note: Note) = attempt { driver.notes.restore(note.id) }
+    fun undoDelete(id: String) = attempt { driver.notes.restore(id) }
 
     fun forgetMessage() {
         lastDeleted.value = null
         failed.value = null
     }
 
-    private fun read(workspaceId: String, search: String): Flow<NotesState> = driver.changes("notes").map {
-        try {
-            val notes = driver.notes.list(search.ifBlank { null }, workspaceId).items
-            NotesState(notes.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updated_at_ms }))
-        } catch (refused: Refused) {
-            NotesState(refused = refused)
-        }
-    }
+    private fun read(workspaceId: String, search: String): Flow<NotesState> =
+        driver.notes.watchList(search.ifBlank { null }, workspaceId).map { NotesState(it.answer?.items, it.problem) }
 
     private fun attempt(work: suspend () -> Unit) {
         viewModelScope.launch {

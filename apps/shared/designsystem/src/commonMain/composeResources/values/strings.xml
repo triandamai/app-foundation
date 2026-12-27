@@ -37,5 +37,16 @@
     <string name="reason_deleted">Someone deleted this in the meantime.</string>
     <string name="reason_already_member">This person is already in the workspace.</string>
     <string name="reason_last_owner">A workspace needs an owner. Make someone else the owner first.</string>
+    <string name="reason_files_off">This server doesn't take files yet.</string>
+    <string name="reason_file_empty">This file is empty. Choose another one.</string>
+    <string name="reason_file_too_large">This file is too large. Choose a smaller one.</string>
+    <string name="reason_workspace_full">The workspace is full. Remove files you no longer need, then try again.</string>
+    <string name="reason_too_many_files">There is no room for more files here. Remove one first.</string>
+    <string name="reason_file_unreadable">This file couldn't be read. Choose it again.</string>
+    <string name="reason_file_missing">The file is no longer on this device. Remove it and add it again.</string>
+    <string name="reason_file_not_ready">This file is still being sent from another device.</string>
+    <string name="reason_upload_failed">The file couldn't be sent. Try again.</string>
+    <string name="reason_device_full">This device is full. Free up some space and try again.</string>
+    <string name="reason_no_app">No app on this device can open this file.</string>
     <string name="reason_other">Something went wrong. Try again in a moment.</string>
 </resources>

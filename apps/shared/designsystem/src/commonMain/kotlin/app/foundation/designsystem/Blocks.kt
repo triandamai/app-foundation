@@ -108,7 +108,11 @@ fun UiRow(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    /** Danger for a line that went wrong. */
+    detailTone: Tone = Tone.Neutral,
     icon: ImageVector? = null,
+    /** Instead of an icon, such as a small picture. */
+    start: (@Composable () -> Unit)? = null,
     chosen: Boolean = false,
     onClick: (() -> Unit)? = null,
     end: @Composable RowScope.() -> Unit = {},
@@ -138,10 +142,10 @@ fun UiRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) UiIcon(icon, size = 20.dp)
+        if (start != null) start() else if (icon != null) UiIcon(icon, size = 20.dp)
         Column(Modifier.weight(1f)) {
             UiText(title, style = Ui.title, maxLines = 2)
-            if (detail != null) UiText(detail, style = Ui.small, color = colors.text2, maxLines = 2)
+            if (detail != null) UiText(detail, style = Ui.small, color = detailTone.colors().second, maxLines = if (detailTone == Tone.Neutral) 2 else Int.MAX_VALUE)
         }
         end()
     }

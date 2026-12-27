@@ -98,7 +98,7 @@ private class World(var role: Role = Role.ROLE_OWNER) {
 
     private fun add(workspace: Workspace) = workspace.also {
         workspaces += it
-        server.changed("workspaces")
+        server.changed()
     }
 }
 
@@ -138,6 +138,25 @@ class SettingsTest {
         onNodeWithText("ayu@example.com").performClick()
         press("Save")
         onNodeWithText("Use a shorter name.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `what was wrong in a dialog is gone when it is closed`() = screenTest(screen = { Settings(world) }) {
+        world.server.on<UpdateMeRequest>("accounts/UpdateMe") { throw Refused("name_too_long", mapOf("field" to "name")) }
+        onNodeWithText("ayu@example.com").performClick()
+        press("Save")
+        onNodeWithText("Use a shorter name.").assertIsDisplayed()
+        press("Cancel")
+        onNodeWithText("Use a shorter name.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `what was wrong with leaving is gone when the question is closed`() = screenTest(screen = { Members(world) }) {
+        press("Leave workspace")
+        press("Leave")
+        onNodeWithText("A workspace needs an owner. Make someone else the owner first.").assertIsDisplayed()
+        press("Cancel")
+        onNodeWithText("A workspace needs an owner. Make someone else the owner first.").assertDoesNotExist()
     }
 
     @Test
@@ -210,6 +229,29 @@ class SettingsTest {
         screenTest(screen = { Settings(world) }) {
             onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
             onNodeWithText("Only you").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `offline, what needs a connection says so`() {
+        world.server.on<InviteRequest>("workspaces/Invite") { throw Refused("offline") }
+        screenTest(screen = { Members(world) }) {
+            onNodeWithContentDescription("Invite someone").performClick()
+            onNode(hasSetTextAction()).performTextInput("dewi@example.com")
+            press("Send invitation")
+            onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `members appear when they are known again`() {
+        world.server.on<MembersRequest>("workspaces/Members") { throw Refused("offline") }
+        screenTest(screen = { Members(world) }) {
+            onNodeWithText("You're offline. Check your connection and try again.").assertIsDisplayed()
+            world.server.on<MembersRequest>("workspaces/Members") { MemberList(world.members.toList()) }
+            world.server.changed()
+            onNodeWithText("Budi Santoso").assertIsDisplayed()
+            onNodeWithText("Try again").assertDoesNotExist()
         }
     }
 

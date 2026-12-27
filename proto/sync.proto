@@ -7,10 +7,16 @@ option java_package = "app.foundation.proto.sync";
 
 // Answered on the device by the client SDK. The server doesn't have this service.
 service Sync {
+  // Can be watched.
   rpc Status(StatusRequest) returns (SyncStatus);
+  // Can be watched.
   rpc Problems(ProblemsRequest) returns (ProblemList);
   // Forgets a problem, once the person has seen it or saved their text elsewhere.
   rpc Dismiss(DismissRequest) returns (Done);
+  // The workspace this person is looking at. Their own until they choose another.
+  // Can be watched.
+  rpc Here(HereRequest) returns (Place);
+  rpc Choose(ChooseRequest) returns (Place);
 }
 
 message StatusRequest {}
@@ -48,16 +54,56 @@ message DismissRequest {
 
 message Done {}
 
-// Sent to the app when something it may be showing has changed.
+message HereRequest {}
+
+message ChooseRequest {
+  string workspace_id = 1;
+}
+
+message Place {
+  // Empty until the workspaces are known.
+  string workspace_id = 1;
+}
+
+// What the SDK tells the app. The app never has to ask whether something changed.
 message Event {
+  reserved 1;
   oneof kind {
-    DataChanged data = 1;
     SyncStatus status = 2;
+    CommandUpdate command = 3;
+    WatchUpdate watch = 4;
   }
 }
 
-// Read the data again. It names workspaces when the list of workspaces changed.
-message DataChanged {
-  string feature = 1;
-  string workspace_id = 2;
+enum CommandState {
+  COMMAND_STATE_UNSPECIFIED = 0;
+  // Kept on this device, and sent when possible. Another update follows, maybe after a restart.
+  COMMAND_STATE_SAVED = 1;
+  // Nothing more will come.
+  COMMAND_STATE_DONE = 2;
+  COMMAND_STATE_REFUSED = 3;
+}
+
+message CommandUpdate {
+  // The id the app sent it with.
+  string id = 1;
+  CommandState state = 2;
+  // What the method returns, encoded. Not when it was refused.
+  bytes answer = 3;
+  Refusal refusal = 4;
+}
+
+// The answer of a read, now and after every change.
+message WatchUpdate {
+  // The id the app gave the watch.
+  string id = 1;
+  bytes answer = 2;
+  // Why there is no answer yet. It keeps trying.
+  Refusal refusal = 3;
+}
+
+message Refusal {
+  // Such as offline. Never show it as it is.
+  string key = 1;
+  map<string, string> details = 2;
 }

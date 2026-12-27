@@ -29,6 +29,7 @@ A `?` at the end makes a field optional.
 | Option | Does |
 |---|---|
 | `--ui compose`, `web`, `all` | Also writes a list screen. Ask before using it: the look is a design decision |
+| `--files` | Lets people attach files to each record. The server then takes them; put them on your screens as the `compose-ui` and `svelte-ui` skills say |
 | `--only backend` | Leaves out everything on the device |
 | `--one person` | What one of them is called, when it isn't the name without its s |
 | `--dry-run` | Lists the files without writing them |
@@ -41,6 +42,7 @@ The code belongs to the project like any other. There is nothing to run again.
 1. Run the tests it wrote. They need `docker compose -f infra/compose.yml up -d --wait --build`.
 2. Read `service.rs` and change what the business does differently: who may do what, limits, what follows from what. Write the test first.
 3. Change the messages and the migration freely until they are released. Then only add to them.
-4. Design the screens with the `compose-ui`, `svelte-ui` and `design-taste` skills. Translate the Indonesian texts.
+4. If people write long text in it, give it drafts like the ones of `notes`.
+5. Design the screens with the `compose-ui`, `svelte-ui` and `design-taste` skills. Translate the Indonesian texts.
 
 Never add a check, comment or marker that tells whether the script was used.

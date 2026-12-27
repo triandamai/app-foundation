@@ -1,0 +1,67 @@
+// generate: kotlin
+syntax = "proto3";
+
+package foundation.note_drafts.v1;
+
+option java_package = "app.foundation.proto.note_drafts";
+
+// The text of a note while someone writes it. Answered on the device by the client SDK, which saves
+// the note by itself. The server doesn't have this service.
+service NoteDrafts {
+  // Can be watched.
+  rpc Get(GetDraft) returns (NoteDraft);
+  // Everything as it is on screen now. Stored at once, and saved a moment after the last one.
+  rpc Edit(EditDraft) returns (NoteDraft);
+  // After a conflict: throws the own text away.
+  rpc UseTheirs(DraftRequest) returns (NoteDraft);
+  // After a conflict: the own text replaces theirs.
+  rpc KeepMine(DraftRequest) returns (NoteDraft);
+  // For a note that was deleted elsewhere. Answers with the new note.
+  rpc SaveCopy(DraftRequest) returns (NoteDraft);
+  // The screen closed. Saves right away.
+  rpc Close(DraftRequest) returns (Done);
+}
+
+message GetDraft {
+  string workspace_id = 1;
+  string id = 2;
+}
+
+message EditDraft {
+  string workspace_id = 1;
+  string id = 2;
+  // One more than the last. A report with a lower number doesn't know this text yet.
+  int64 number = 3;
+  string title = 4;
+  string body = 5;
+  bool pinned = 6;
+  // The version of the draft on screen, so that a newer note isn't overwritten unseen.
+  int64 version = 7;
+}
+
+message DraftRequest {
+  string workspace_id = 1;
+  string id = 2;
+}
+
+message NoteDraft {
+  string id = 1;
+  int64 number = 2;
+  string title = 3;
+  string body = 4;
+  bool pinned = 5;
+  // The note exists. It isn't there before it has a title, nor after it was deleted.
+  bool exists = 6;
+  // There is text that isn't in the note yet.
+  bool unsaved = 7;
+  // Someone else changed the note meanwhile.
+  bool conflict = 8;
+  // The note was deleted while it was open here.
+  bool gone = 9;
+  // Why it can't be saved as it is, such as title_too_long.
+  string problem = 10;
+  // Of the note this text is based on.
+  int64 version = 11;
+}
+
+message Done {}

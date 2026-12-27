@@ -18,6 +18,7 @@ atomicfu = "0.33.0"
 androidx-annotation = "1.11.0"
 tink = "1.18.0"
 java-keyring = "1.0.4"
+filekit = "0.17.1"
 wire = "7.2.2"
 junit4 = "4.13.2"
 
@@ -27,6 +28,7 @@ compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", v
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+androidx-activity = { module = "androidx.activity:activity", version.ref = "androidx-activity" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
 lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
@@ -40,6 +42,7 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
+filekit = { module = "io.github.vinceglb:filekit-dialogs", version.ref = "filekit" }
 java-keyring = { module = "com.github.javakeyring:java-keyring", version.ref = "java-keyring" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }

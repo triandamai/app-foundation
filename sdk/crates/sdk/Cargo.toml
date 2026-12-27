@@ -13,6 +13,7 @@ name = "foundation_sdk"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
+foundation-client-files.workspace = true
 foundation-client-notes.workspace = true
 foundation-engine.workspace = true
 foundation-proto.workspace = true
@@ -22,6 +23,7 @@ tokio.workspace = true
 uniffi.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 foundation-test-support.workspace = true
 futures.workspace = true
 tempfile.workspace = true

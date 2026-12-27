@@ -2,6 +2,8 @@
 package app.foundation.proto.accounts
 
 import app.foundation.proto.ProtoCalls
+import app.foundation.proto.Watched
+import kotlinx.coroutines.flow.Flow
 
 class AccountsClient(private val calls: ProtoCalls) {
     suspend fun sendCode(
@@ -102,6 +104,16 @@ class AccountsClient(private val calls: ProtoCalls) {
             decode = SignInOptions.ADAPTER,
         )
 
+    /** The answer now, and again whenever it changes. */
+    fun watchOptions(): Flow<Watched<SignInOptions>> =
+        this.calls.watch(
+            feature = "accounts",
+            method = "Options",
+            request = OptionsRequest(),
+            encode = OptionsRequest.ADAPTER,
+            decode = SignInOptions.ADAPTER,
+        )
+
     suspend fun startGoogle(
         state: String,
         codeChallenge: String,
@@ -182,6 +194,16 @@ class AccountsClient(private val calls: ProtoCalls) {
             decode = User.ADAPTER,
         )
 
+    /** The answer now, and again whenever it changes. */
+    fun watchMe(): Flow<Watched<User>> =
+        this.calls.watch(
+            feature = "accounts",
+            method = "Me",
+            request = MeRequest(),
+            encode = MeRequest.ADAPTER,
+            decode = User.ADAPTER,
+        )
+
     suspend fun updateMe(
         name: String? = null,
     ): User =
@@ -197,6 +219,16 @@ class AccountsClient(private val calls: ProtoCalls) {
 
     suspend fun listDevices(): DeviceList =
         this.calls.call(
+            feature = "accounts",
+            method = "ListDevices",
+            request = ListDevicesRequest(),
+            encode = ListDevicesRequest.ADAPTER,
+            decode = DeviceList.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchListDevices(): Flow<Watched<DeviceList>> =
+        this.calls.watch(
             feature = "accounts",
             method = "ListDevices",
             request = ListDevicesRequest(),

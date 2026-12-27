@@ -11,6 +11,7 @@ use foundation_proto::workspaces::{ListRequest, WorkspaceList};
 use prost::Message;
 use uuid::Uuid;
 
+use crate::account::{self, LIST};
 use crate::engine::{Inner, Needs, lock};
 use crate::feature::Feature;
 use crate::store::{self, Store};
@@ -39,7 +40,9 @@ pub(crate) async fn run(inner: Arc<Inner>, store: Arc<Store>) {
                     LONGEST_PAUSE
                 };
                 if tokio::time::timeout(look_again, inner.wake.notified()).await.is_err() {
-                    lock(&inner.needs).every_workspace = true;
+                    let mut needs = lock(&inner.needs);
+                    needs.workspaces = true;
+                    needs.every_workspace = true;
                 }
             }
             Err(error) if error.key == "signed_out" => return inner.signed_out(),
@@ -55,7 +58,7 @@ pub(crate) async fn run(inner: Arc<Inner>, store: Arc<Store>) {
     }
 }
 
-async fn sync(inner: &Inner, store: &Store) -> Result<()> {
+async fn sync(inner: &Arc<Inner>, store: &Store) -> Result<()> {
     push(inner, store).await?;
     let needs = std::mem::take(&mut *lock(&inner.needs));
     let result = pull(inner, store, &needs).await;
@@ -68,59 +71,76 @@ async fn sync(inner: &Inner, store: &Store) -> Result<()> {
     result
 }
 
-async fn push(inner: &Inner, store: &Store) -> Result<()> {
+async fn push(inner: &Arc<Inner>, store: &Store) -> Result<()> {
     while let Some(command) = store.write(store::take_next)? {
         let feature = inner.features.get(command.feature.as_str());
         // An older version of the app can't have queued something newer, but don't get stuck on it.
-        let Some(feature) = feature else {
-            store.write(|tx| store::refuse(tx, &command, "not_found"))?;
+        if feature.is_none() && !account::queues(&command.feature, &command.method) {
+            let gone = store.write(|tx| store::refuse(tx, &command, "not_found"))?;
+            inner.refused(gone, &SdkError::new("not_found"));
             continue;
-        };
+        }
         let path = format!("{}/{}", command.feature, command.method);
         let id = Uuid::parse_str(&command.command_id).map_err(|_| SdkError::new("storage"))?;
         let answer = inner.server.call(&path, id, command.payload.clone()).await;
         match answer {
             Ok(answer) => {
-                let answer = feature.read_answer(&command.method, &answer)?;
-                store.write(|tx| store::accept(tx, &command, answer, feature.as_ref()))?;
+                match feature {
+                    Some(feature) => {
+                        let read = feature.read_answer(&command.method, &answer)?;
+                        store.write(|tx| store::accept(tx, &command, read, feature.as_ref()))?;
+                    }
+                    None => {
+                        store.write(|tx| account::accept(tx, &command, &answer))?;
+                        inner.ask_again(Some(&command.feature));
+                    }
+                }
+                inner.done(&command.command_id, answer);
             }
             Err(error) if error.key == "signed_out" => return Err(error),
             Err(error) if error.is_temporary() && (error.key != "internal" || command.attempts < MOST_ATTEMPTS) => {
                 return Err(error);
             }
             Err(error) => {
-                store.write(|tx| store::refuse(tx, &command, &error.key))?;
+                let gone = store.write(|tx| store::refuse(tx, &command, &error.key))?;
+                if let (Some(feature), Some(ctx)) = (feature, inner.context(Uuid::now_v7()))
+                    && feature.refused(&ctx, &command.method, &command.payload, &error.key)?
+                {
+                    store.write(|tx| store::drop_problem(tx, &command.feature, &command.entity_id))?;
+                }
+                inner.refused(gone, &error);
                 // The server's copy is newer than ours.
                 lock(&inner.needs).some.insert(command.workspace_id.clone());
             }
         }
-        inner.tell_data(&command.feature, &command.workspace_id);
+        inner.changed(&command.feature);
         inner.tell_status();
     }
     Ok(())
 }
 
-async fn call<Answer: Message + Default>(inner: &Inner, path: &str, request: &impl Message) -> Result<Answer> {
+async fn call<Answer: Message + Default>(inner: &Arc<Inner>, path: &str, request: &impl Message) -> Result<Answer> {
     let answer = inner.server.call(path, Uuid::now_v7(), request.encode_to_vec()).await?;
     Ok(Answer::decode(answer.as_slice())?)
 }
 
-async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
-    const LIST: &str = "workspaces/List";
+async fn pull(inner: &Arc<Inner>, store: &Store, needs: &Needs) -> Result<()> {
     let kept = store.read(|db| store::answer(db, LIST))?;
     let list = if needs.workspaces || kept.is_none() {
         let list: WorkspaceList = call(inner, LIST, &ListRequest {}).await?;
-        let ids: Vec<String> = list.items.iter().map(|workspace| workspace.id.clone()).collect();
         let bytes = list.encode_to_vec();
-        let gone = store.write(|tx| {
-            store::set_answer(tx, LIST, &bytes)?;
-            store::keep_workspaces(tx, &ids)
-        })?;
+        let (gone, dropped) = store.write(|tx| account::take_list(tx, &list))?;
+        inner.refused(dropped, &SdkError::new("not_found"));
         if !gone.is_empty() {
             store.scrub()?;
+            if let Some(ctx) = inner.context(Uuid::nil()) {
+                gone.iter().for_each(|id| store::remove_files(&ctx.files(id)));
+            }
+            inner.features.keys().for_each(|feature| inner.changed(feature));
+            inner.ask_again(Some("workspaces"));
         }
         if kept.as_ref() != Some(&bytes) {
-            inner.tell_data("workspaces", "");
+            inner.changed("workspaces");
         }
         list
     } else {
@@ -139,7 +159,7 @@ async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
     Ok(())
 }
 
-async fn catch_up(inner: &Inner, store: &Store, workspace_id: &str, mut place: Option<i64>) -> Result<()> {
+async fn catch_up(inner: &Arc<Inner>, store: &Store, workspace_id: &str, mut place: Option<i64>) -> Result<()> {
     loop {
         let request = ChangesRequest {
             workspace_id: workspace_id.into(),
@@ -160,7 +180,7 @@ async fn catch_up(inner: &Inner, store: &Store, workspace_id: &str, mut place: O
     }
 }
 
-async fn apply(inner: &Inner, store: &Store, workspace_id: &str, items: Vec<Change>, seq: i64) -> Result<()> {
+async fn apply(inner: &Arc<Inner>, store: &Store, workspace_id: &str, items: Vec<Change>, seq: i64) -> Result<()> {
     // Only what happened last to a record matters.
     let mut newest: BTreeMap<(String, String), Change> = BTreeMap::new();
     for change in items {
@@ -214,14 +234,12 @@ async fn apply(inner: &Inner, store: &Store, workspace_id: &str, items: Vec<Chan
         .map(|(name, _)| *name)
         .chain(deleted.iter().map(|(name, _)| *name))
         .collect();
-    changed
-        .into_iter()
-        .for_each(|feature| inner.tell_data(feature, workspace_id));
+    changed.into_iter().for_each(|feature| inner.changed(feature));
     Ok(())
 }
 
 /// Downloads a workspace again. `seq` was read first, so whatever changes meanwhile comes after it.
-async fn reload(inner: &Inner, store: &Store, workspace_id: &str, seq: i64) -> Result<()> {
+async fn reload(inner: &Arc<Inner>, store: &Store, workspace_id: &str, seq: i64) -> Result<()> {
     let mut everything = Vec::new();
     for (name, feature) in &inner.features {
         everything.push((*name, download(inner, name, feature.as_ref(), workspace_id).await?));
@@ -236,15 +254,12 @@ async fn reload(inner: &Inner, store: &Store, workspace_id: &str, seq: i64) -> R
         }
         store::set_place(tx, workspace_id, seq)
     })?;
-    inner
-        .features
-        .keys()
-        .for_each(|feature| inner.tell_data(feature, workspace_id));
+    inner.features.keys().for_each(|feature| inner.changed(feature));
     Ok(())
 }
 
 async fn download(
-    inner: &Inner,
+    inner: &Arc<Inner>,
     name: &str,
     feature: &dyn Feature,
     workspace_id: &str,

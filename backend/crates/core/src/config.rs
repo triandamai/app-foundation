@@ -51,6 +51,21 @@ pub struct Google {
     pub token_url: String,
 }
 
+/// S3-compatible storage for files. Left out when nothing is set, and then nobody can add files.
+#[derive(Clone)]
+pub struct Storage {
+    /// Devices and browsers use this address too.
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+    /// In bytes.
+    pub largest_file: i64,
+    /// In bytes, for all files of one workspace together.
+    pub largest_workspace: i64,
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub environment: Environment,
@@ -61,6 +76,7 @@ pub struct Config {
     pub broker: Broker,
     pub smtp: Option<Smtp>,
     pub google: Option<Google>,
+    pub storage: Option<Storage>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +121,7 @@ impl Config {
         }
         let smtp = settings.smtp(environment);
         let google = settings.google(environment);
+        let storage = settings.storage(environment);
         if !settings.problems.is_empty() {
             return Err(ConfigError(settings.problems));
         }
@@ -117,6 +134,7 @@ impl Config {
             broker,
             smtp,
             google,
+            storage,
         })
     }
 }
@@ -129,6 +147,7 @@ impl fmt::Debug for Config {
             .field("port", &self.port)
             .field("smtp_host", &self.smtp.as_ref().map(|smtp| &smtp.host))
             .field("google", &self.google.is_some())
+            .field("storage", &self.storage.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -246,5 +265,34 @@ impl Settings<'_> {
             auth_url,
             token_url,
         })
+    }
+
+    fn storage(&mut self, environment: Environment) -> Option<Storage> {
+        let names = ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"];
+        if names.iter().all(|name| self.optional(name).is_none()) {
+            return None;
+        }
+        let safe: &[&str] = match environment {
+            Environment::Production => &["https://"],
+            Environment::Development => &["https://", "http://"],
+        };
+        Some(Storage {
+            endpoint: self.address("S3_ENDPOINT", safe),
+            region: self.optional("S3_REGION").unwrap_or_else(|| "auto".into()),
+            bucket: self.required("S3_BUCKET"),
+            access_key: self.required("S3_ACCESS_KEY"),
+            secret_key: self.required("S3_SECRET_KEY"),
+            largest_file: self.megabytes("FILES_LARGEST_MB", 50),
+            largest_workspace: self.megabytes("FILES_WORKSPACE_MB", 1024),
+        })
+    }
+
+    fn megabytes(&mut self, name: &str, default: u32) -> i64 {
+        let written = self.optional(name);
+        let number = written.map_or(Ok(default), |value| value.parse::<u32>());
+        if !matches!(number, Ok(1..)) {
+            self.problems.push(format!("{name} must be a number of megabytes"));
+        }
+        i64::from(number.unwrap_or(default)) * 1024 * 1024
     }
 }

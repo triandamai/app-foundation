@@ -40,6 +40,7 @@ export function readFields(text, item) {
 function readField(text, item) {
   const [, written, type, , inside, mark] = text.match(/^([^\s:]+)\s*:\s*(\w+)(\(([^)]*)\))?\s*(\?)?$/) ?? [];
   if (!written) throw new Stop(`"${text}" isn't a field. Write a name and a type, such as title:text or note:text?`);
+  if (type === 'file') throw new Stop(`Files aren't a field: they are attached to a record, up to 20 of them. Leave out ${written} and add --files.`);
   if (!TYPES.includes(type)) throw new Stop(`"${type}" isn't a type. Use one of: ${TYPES.join(', ')}.`);
   if (!isName(written)) throw new Stop(`"${written}" can't name a field. Use lowercase letters, with _ between words.`);
   const takes = type === 'enum' || type === 'ref';

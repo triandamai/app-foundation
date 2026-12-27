@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 
 class DesktopDriverTest {
@@ -19,11 +20,14 @@ class DesktopDriverTest {
     @Test
     fun `refusals from the SDK arrive with their reason`() = runTest {
         val secrets = FileSecrets(folder.resolve("secrets"))
-        val running = startDriver("http://localhost:1", folder.path, secrets, NewDevice(), FilePreferences(folder.resolve("p")), DesktopBrowser())
+        val running = startDriver(
+            "http://localhost:1", folder.path, secrets, NewDevice(), FilePreferences(folder.resolve("p")), DesktopBrowser(), desktopFiles(),
+        )
         running.use {
             assertEquals(false, it.driver.status.value.signed_in)
             assertEquals("signed_out", assertFailsWith<Refused> { it.driver.notes.list(workspaceId = "x") }.key)
             assertEquals("offline", assertFailsWith<Refused> { it.driver.accounts.sendCode("a@example.com", "en") }.key)
+            assertEquals("signed_out", it.driver.notes.watchList(workspaceId = "x").first().problem)
         }
     }
 

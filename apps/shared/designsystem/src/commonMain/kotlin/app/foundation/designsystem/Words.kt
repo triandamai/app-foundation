@@ -38,6 +38,17 @@ fun reasonText(key: String): String = stringResource(
         "deleted" -> Res.string.reason_deleted
         "already_member" -> Res.string.reason_already_member
         "last_owner" -> Res.string.reason_last_owner
+        "files_off" -> Res.string.reason_files_off
+        "file_empty" -> Res.string.reason_file_empty
+        "file_too_large" -> Res.string.reason_file_too_large
+        "workspace_full" -> Res.string.reason_workspace_full
+        "too_many_files" -> Res.string.reason_too_many_files
+        "file_unreadable" -> Res.string.reason_file_unreadable
+        "file_missing" -> Res.string.reason_file_missing
+        "file_not_ready" -> Res.string.reason_file_not_ready
+        "upload_failed" -> Res.string.reason_upload_failed
+        "device_full" -> Res.string.reason_device_full
+        "no_app" -> Res.string.reason_no_app
         else -> Res.string.reason_other
     },
 )

@@ -4,11 +4,12 @@
 //   cd backend && cp .env.example .env && cargo run
 //   node --experimental-transform-types scripts/smoke.mjs
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { connect } from 'node:net';
 import { create, fromBinary, toBinary } from '../proto/node_modules/@bufbuild/protobuf/dist/esm/index.js';
 import { ErrorBodySchema } from '../proto/gen/typescript/common_pb.ts';
 import { Accounts } from '../proto/gen/typescript/accounts_pb.ts';
+import { Files } from '../proto/gen/typescript/files_pb.ts';
 import { Notes } from '../proto/gen/typescript/notes_pb.ts';
 import { Realtime, SignalSchema } from '../proto/gen/typescript/realtime_pb.ts';
 import { Role, Workspaces } from '../proto/gen/typescript/workspaces_pb.ts';
@@ -94,7 +95,7 @@ async function signUp(name) {
   const code = (await lastEmail(email)).match(/\d{6}/)[0];
   const device = { name: 'Smoke test', platform: 'linux' };
   const session = await accounts.signUp({ email, code, name, password: `${name} password ${run}`, device });
-  return { email, session, accounts: client(Accounts, session.accessToken), workspaces: client(Workspaces, session.accessToken), notes: client(Notes, session.accessToken), realtime: client(Realtime, session.accessToken) };
+  return { email, session, accounts: client(Accounts, session.accessToken), workspaces: client(Workspaces, session.accessToken), notes: client(Notes, session.accessToken), files: client(Files, session.accessToken), realtime: client(Realtime, session.accessToken) };
 }
 
 const ayu = await signUp('Ayu');
@@ -116,6 +117,20 @@ assert.deepEqual(changed.map(({ feature, entityId, version }) => [feature, entit
 assert.equal((await budi.notes.get({ workspaceId: shop.id, ids: [id] })).items[0].title, 'Milk');
 await budi.notes.update({ id, baseVersion: milk.version, title: 'Oat milk' });
 await assert.rejects(ayu.notes.update({ id, baseVersion: milk.version, title: 'Soy milk' }), /version_conflict/);
+
+// Ayu attaches a file, and Budi opens it.
+const withFiles = (await ayu.files.limits()).on;
+if (withFiles) {
+  const bytes = Buffer.from('Oat milk, two cartons');
+  const md5 = createHash('md5').update(bytes).digest();
+  const file = { id: randomUUID(), workspaceId: shop.id, ownerFeature: 'notes', ownerId: id, name: 'list.txt', type: 'text/plain', size: BigInt(bytes.length) };
+  await ayu.files.create(file);
+  const { parts } = await ayu.files.upload({ id: file.id, parts: [md5] });
+  assert.equal((await fetch(parts[0].url, { method: 'PUT', headers: { 'content-md5': md5.toString('base64') }, body: bytes })).status, 200);
+  assert.ok((await ayu.files.finish({ id: file.id })).ready);
+  const { items: links } = await budi.files.links({ workspaceId: shop.id, ids: [file.id] });
+  assert.equal(await (await fetch(links[0].url)).text(), bytes.toString());
+}
 await ayu.notes.delete({ id });
 assert.equal((await ayu.notes.restore({ id })).title, 'Oat milk');
 
@@ -127,4 +142,4 @@ await assert.rejects(async () => {
   for (;;) await listening.next();
 }, /ended the connection/);
 listening.close();
-console.log('The server works: sign-up by email, shared workspace, live updates, notes, refresh and sign-out.');
+console.log(`The server works: sign-up by email, shared workspace, live updates, notes, ${withFiles ? 'files' : 'no files since storage is off'}, refresh and sign-out.`);

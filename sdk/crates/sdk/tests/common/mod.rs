@@ -54,15 +54,19 @@ pub async fn live() -> TestApp {
 }
 
 /// `live` passes changes on to the broker.
-#[allow(deprecated)]
 pub async fn server(live: bool) -> TestApp {
-    // Built together with the SDK, the server's HTTP client wants to know which TLS to use.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    app_with(Setup {
+    server_with(Setup {
         live,
         ..Setup::default()
     })
     .await
+}
+
+#[allow(deprecated)]
+pub async fn server_with(setup: Setup) -> TestApp {
+    // Built together with the SDK, the server's HTTP client wants to know which TLS to use.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    app_with(setup).await
 }
 
 pub fn start(url: &str, folder: PathBuf, secrets: &Secrets, events: &Events) -> Engine {
@@ -73,6 +77,7 @@ pub fn start(url: &str, folder: PathBuf, secrets: &Secrets, events: &Events) -> 
     Engine::start(
         options,
         foundation_sdk::features(),
+        foundation_sdk::services(),
         Box::new(secrets.clone()),
         Box::new(events.clone()),
     )
@@ -129,14 +134,66 @@ impl Device {
     }
 
     pub async fn call<Answer: Message + Default>(&self, path: &str, request: impl Message) -> Result<Answer, SdkError> {
+        let id = self.send(path, request);
+        let first = self.update(&id, 0).await;
+        read(first.answer, first.refusal)
+    }
+
+    /// Sends a command and doesn't wait. Gives its id.
+    pub fn send(&self, path: &str, request: impl Message) -> String {
         let (feature, method) = path.split_once('/').unwrap();
-        let answer = self
-            .engine
-            .as_ref()
-            .unwrap()
-            .call(feature, method, request.encode_to_vec())
-            .await?;
-        Ok(Answer::decode(answer.as_slice()).unwrap())
+        let id = Uuid::now_v7().to_string();
+        let engine = self.engine.as_ref().unwrap();
+        engine.send(id.clone(), feature, method, request.encode_to_vec());
+        id
+    }
+
+    pub fn updates(&self, id: &str) -> Vec<CommandUpdate> {
+        let events = self.events.0.lock().unwrap();
+        let of_command = events.iter().filter_map(|event| match event {
+            event::Kind::Command(update) if update.id == id => Some(update.clone()),
+            _ => None,
+        });
+        of_command.collect()
+    }
+
+    /// What was reported about a command, counted from 0.
+    pub async fn update(&self, id: &str, number: usize) -> CommandUpdate {
+        for _ in 0..7_500 {
+            if let Some(update) = self.updates(id).get(number) {
+                return update.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        panic!("waited 15 seconds for report {number} of a command");
+    }
+
+    /// Starts watching, and gives the watch's id.
+    pub fn watch(&self, path: &str, request: impl Message) -> String {
+        let (feature, method) = path.split_once('/').unwrap();
+        let id = Uuid::now_v7().to_string();
+        let engine = self.engine.as_ref().unwrap();
+        engine.watch(id.clone(), feature, method, request.encode_to_vec());
+        id
+    }
+
+    /// Everything a watch has reported.
+    pub fn reports<Answer: Message + Default>(&self, id: &str) -> Vec<Result<Answer, SdkError>> {
+        let events = self.events.0.lock().unwrap();
+        let of_watch = events.iter().filter_map(|event| match event {
+            event::Kind::Watch(update) if update.id == id => Some(read(update.answer.clone(), update.refusal.clone())),
+            _ => None,
+        });
+        of_watch.collect()
+    }
+
+    /// Waits until the last thing a watch reported is right.
+    pub async fn sees<Answer: Message + Default>(&self, id: &str, what: &str, right: impl Fn(&Answer) -> bool) {
+        until(
+            what,
+            async || matches!(self.reports::<Answer>(id).last(), Some(Ok(answer)) if right(answer)),
+        )
+        .await;
     }
 
     pub async fn offline(&self) {
@@ -220,6 +277,13 @@ impl Device {
             .into_iter()
             .find(|note| note.title == title)
             .expect("the note")
+    }
+}
+
+fn read<Answer: Message + Default>(answer: Vec<u8>, refusal: Option<Refusal>) -> Result<Answer, SdkError> {
+    match refusal {
+        Some(Refusal { key, details }) => Err(SdkError { key, details }),
+        None => Ok(Answer::decode(answer.as_slice()).unwrap()),
     }
 }
 

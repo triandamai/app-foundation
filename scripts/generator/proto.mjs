@@ -96,7 +96,9 @@ service ${service} {
   rpc Update(Update${item}) returns (${item});
   rpc Delete(Delete${item}) returns (Deleted);
   rpc Restore(Restore${item}) returns (${item});
+  // Can be watched.
   rpc Get(Get${service}) returns (${item}List);
+  // Can be watched.
   rpc List(List${service}) returns (${item}List);
 }
 `;

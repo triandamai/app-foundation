@@ -3,12 +3,11 @@ package app.foundation.driver
 import app.foundation.proto.workspaces.Workspace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -17,35 +16,19 @@ import kotlinx.coroutines.flow.stateIn
 /** The workspaces of the person signed in, and the one they are looking at. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CurrentWorkspace(private val driver: Driver, scope: CoroutineScope) {
-    private val chosenId = MutableStateFlow(driver.preferences.read(KEY))
-
     /** Null until they are known. */
-    val all: StateFlow<List<Workspace>?> = driver.status
-        .map { it.signed_in to it.online }
-        .distinctUntilChanged()
-        // Reads again when the connection is back, in case it failed before.
-        .flatMapLatest { (signedIn, _) -> if (signedIn) read() else flowOf(null) }
+    val all: StateFlow<List<Workspace>?> = whileSignedIn { driver.workspaces.watchList().map { it.answer?.items } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    val current: StateFlow<Workspace?> = combine(all, chosenId) { all, id ->
-        all?.find { it.id == id } ?: all?.firstOrNull { it.personal } ?: all?.firstOrNull()
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val current: StateFlow<Workspace?> = combine(
+        all,
+        whileSignedIn { driver.sync.watchHere().map { it.answer?.workspace_id } },
+    ) { all, here -> all?.find { it.id == here } }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    fun choose(id: String) {
-        driver.preferences.write(KEY, id)
-        chosenId.value = id
+    suspend fun choose(id: String) {
+        driver.sync.choose(id)
     }
 
-    private fun read() = driver.changes("workspaces").flatMapLatest {
-        try {
-            flowOf(driver.workspaces.list().items)
-        } catch (_: Refused) {
-            // Keeps showing what is known.
-            emptyFlow()
-        }
-    }
-
-    private companion object {
-        const val KEY = "workspace"
-    }
+    private fun <T> whileSignedIn(watch: () -> Flow<T?>): Flow<T?> =
+        driver.status.map { it.signed_in }.distinctUntilChanged().flatMapLatest { if (it) watch() else flowOf(null) }
 }

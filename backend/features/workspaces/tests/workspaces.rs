@@ -21,8 +21,15 @@ async fn list(app: &TestApp, who: &Person) -> Vec<Workspace> {
         .items
 }
 
+fn named(name: &str) -> CreateRequest {
+    CreateRequest {
+        name: name.into(),
+        id: None,
+    }
+}
+
 async fn create(app: &TestApp, who: &Person) -> String {
-    call::<_, Workspace>(app, who, "Create", CreateRequest { name: "Toko".into() })
+    call::<_, Workspace>(app, who, "Create", named("Toko"))
         .await
         .unwrap()
         .id
@@ -371,4 +378,28 @@ async fn inviting_is_limited_and_a_failed_email_leaves_nothing_behind() {
             .map(|_| ());
     }
     assert_eq!(last.unwrap_err(), "limited");
+}
+
+#[tokio::test]
+async fn a_workspace_keeps_the_id_that_a_device_gave_it() {
+    let app = app().await;
+    let ayu = Person::sign_up(&app, "ayu@example.com").await;
+    let budi = Person::sign_up(&app, "budi@example.com").await;
+    let id = "0199f0aa-7c1e-7000-8000-0000000000aa";
+    let request = |name: &str| CreateRequest {
+        id: Some(id.into()),
+        ..named(name)
+    };
+    let made: Workspace = call(&app, &ayu, "Create", request("Toko")).await.unwrap();
+    assert_eq!((made.id.as_str(), made.name.as_str()), (id, "Toko"));
+    // A very late repeat.
+    let again: Workspace = call(&app, &ayu, "Create", request("Toko")).await.unwrap();
+    assert_eq!(again, made);
+    let taken = call::<_, Workspace>(&app, &budi, "Create", request("Mine")).await;
+    assert_eq!(taken.unwrap_err(), "id_taken");
+    let wrong = CreateRequest {
+        id: Some("shop".into()),
+        ..named("Toko")
+    };
+    assert!(call::<_, Workspace>(&app, &ayu, "Create", wrong).await.is_err());
 }

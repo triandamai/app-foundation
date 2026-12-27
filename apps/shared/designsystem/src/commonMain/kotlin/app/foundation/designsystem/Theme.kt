@@ -1,5 +1,6 @@
 package app.foundation.designsystem
 
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,13 @@ internal expect val touchDevice: Boolean
 
 @Composable
 internal expect fun prefersReducedMotion(): Boolean
+
+/** For a dialog that covers the whole screen, the system's bars included, and darkens it itself. */
+internal expect val wholeScreen: DialogProperties
+
+/** Inside a dialog that darkens the screen itself, so that the system doesn't as well. */
+@Composable
+internal expect fun NoSystemScrim()
 
 /** Colors and text of the current theme. */
 object Ui {

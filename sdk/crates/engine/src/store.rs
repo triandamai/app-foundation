@@ -9,12 +9,14 @@ use std::sync::{Mutex, PoisonError};
 
 use foundation_proto::sync::Problem;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use uuid::Uuid;
 
 use crate::feature::{Answer, Feature, ServerRecord};
 use crate::{Result, now_ms};
 
 /// Never change one that has been released. Add another.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE records (
         feature TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -52,13 +54,47 @@ const MIGRATIONS: &[&str] = &["
     CREATE TABLE places (workspace_id TEXT PRIMARY KEY, seq INTEGER NOT NULL);
     -- Answers of the server that are also useful offline.
     CREATE TABLE answers (name TEXT PRIMARY KEY, answer BLOB NOT NULL);
-"];
+",
+    "
+    -- What this person deleted, for undoing it. Erased after 30 days, like on the server.
+    CREATE TABLE deleted (
+        feature TEXT NOT NULL,
+        id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        record BLOB NOT NULL,
+        deleted_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (feature, id)
+    );
+    -- Commands that a deletion made unnecessary. Undoing it brings them back.
+    CREATE TABLE set_aside (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feature TEXT NOT NULL,
+        method TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        payload BLOB NOT NULL
+    );
+    -- What someone is still working on.
+    CREATE TABLE unsaved (
+        service TEXT NOT NULL,
+        id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        data BLOB NOT NULL,
+        PRIMARY KEY (service, id)
+    );
+",
+];
+
+/// How long a deletion can be undone, here and on the server.
+const KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 #[cfg(test)]
 mod tests;
 
 pub struct Store {
     db: Mutex<Connection>,
+    /// For work that takes several steps. See `Context::in_turn`.
+    pub turn: Mutex<()>,
 }
 
 pub struct RecordRow {
@@ -98,6 +134,20 @@ pub fn path_for(folder: &Path, user_id: &str) -> PathBuf {
     folder.join(format!("{user_id}.db"))
 }
 
+/// Where an account's files are, in a folder for each workspace.
+pub fn files_for(folder: &Path, user_id: &str) -> PathBuf {
+    folder.join(format!("{user_id}.files"))
+}
+
+pub fn remove_files(folder: &Path) {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::error!(%error, "files couldn't be erased");
+        }
+        _ => {}
+    }
+}
+
 pub fn remove(path: &Path) {
     for end in ["", "-wal", "-shm"] {
         let mut name = path.as_os_str().to_owned();
@@ -118,7 +168,10 @@ impl Store {
             remove(path);
             connect(path)
         })?;
-        Ok(Self { db: Mutex::new(db) })
+        Ok(Self {
+            db: Mutex::new(db),
+            turn: Mutex::default(),
+        })
     }
 
     /// Everything in `work` happens, or nothing does.
@@ -216,16 +269,115 @@ pub fn was_attempted(db: &Connection, feature: &str, id: &str) -> Result<bool> {
     )?)
 }
 
-pub fn drop_unattempted(tx: &Transaction, feature: &str, id: &str) -> Result<()> {
+/// Takes back what was never tried. Gives the ids of those commands.
+pub fn drop_unattempted(tx: &Transaction, feature: &str, id: &str) -> Result<Vec<String>> {
+    let mut query = tx.prepare_cached(
+        "DELETE FROM outbox WHERE feature = ?1 AND entity_id = ?2 AND attempts = 0 RETURNING command_id",
+    )?;
+    let ids = query.query_map([feature, id], |row| row.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Before a record is deleted: keeps what undoing it needs. Gives the ids of commands that don't
+/// have to be sent any more.
+pub fn prepare_deletion(
+    tx: &Transaction,
+    feature: &str,
+    id: &str,
+    workspace_id: &str,
+    record: &[u8],
+) -> Result<Vec<String>> {
+    forget_old_deletions(tx)?;
     tx.execute(
-        "DELETE FROM outbox WHERE feature = ?1 AND entity_id = ?2 AND attempts = 0",
+        "INSERT OR REPLACE INTO deleted VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![feature, id, workspace_id, record, now_ms()],
+    )?;
+    tx.execute(
+        "DELETE FROM set_aside WHERE feature = ?1 AND entity_id = ?2",
+        [feature, id],
+    )?;
+    tx.execute(
+        "INSERT INTO set_aside (feature, method, workspace_id, entity_id, payload)
+         SELECT feature, method, workspace_id, entity_id, payload FROM outbox
+         WHERE feature = ?1 AND entity_id = ?2 AND attempts = 0 ORDER BY id",
+        [feature, id],
+    )?;
+    drop_unattempted(tx, feature, id)
+}
+
+/// The workspace and content of a record that was deleted on this device.
+pub fn deleted(db: &Connection, feature: &str, id: &str) -> Result<Option<(String, Vec<u8>)>> {
+    let row = db.query_row(
+        "SELECT workspace_id, record FROM deleted WHERE feature = ?1 AND id = ?2",
+        [feature, id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    );
+    Ok(row.optional()?)
+}
+
+pub fn forget_deletion(tx: &Transaction, feature: &str, id: &str) -> Result<()> {
+    tx.execute("DELETE FROM deleted WHERE feature = ?1 AND id = ?2", [feature, id])?;
+    tx.execute(
+        "DELETE FROM set_aside WHERE feature = ?1 AND entity_id = ?2",
         [feature, id],
     )?;
     Ok(())
 }
 
+/// Undoes a deletion. If the server may know of it, `restore` is the method and request that
+/// brings the record back there.
+pub fn undo_deletion(
+    tx: &Transaction,
+    feature: &str,
+    id: &str,
+    command_id: Uuid,
+    restore: (&str, &[u8]),
+) -> Result<()> {
+    let Some((workspace_id, record)) = deleted(tx, feature, id)? else {
+        return Ok(());
+    };
+    let known_to_server = find(tx, feature, id)?.is_some();
+    let taken_back = !drop_unattempted(tx, feature, id)?.is_empty();
+    let on_server: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM records WHERE feature = ?1 AND id = ?2 AND server IS NOT NULL)",
+        [feature, id],
+        |row| row.get(0),
+    )?;
+    set_local(tx, feature, id, &workspace_id, Some(&record))?;
+    // Someone else may have deleted it as well, so taking our own back isn't always enough.
+    let first_sent = version_of(tx, feature, id)? == 0;
+    if known_to_server && !(taken_back && (on_server || first_sent)) {
+        queue(tx, command_id, feature, restore.0, &workspace_id, id, restore.1)?;
+    }
+    let mut query =
+        tx.prepare("DELETE FROM set_aside WHERE feature = ?1 AND entity_id = ?2 RETURNING id, method, payload")?;
+    let rows = query.query_map([feature, id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let mut commands = rows.collect::<rusqlite::Result<Vec<(i64, String, Vec<u8>)>>>()?;
+    commands.sort_by_key(|command| command.0);
+    for (_, method, payload) in commands {
+        queue(tx, Uuid::now_v7(), feature, &method, &workspace_id, id, &payload)?;
+    }
+    if !has_unsent(tx, feature, id)? {
+        // Others may have changed it meanwhile.
+        show_server_copy(tx, feature, id)?;
+    }
+    forget_deletion(tx, feature, id)
+}
+
+pub fn forget_old_deletions(tx: &Transaction) -> Result<()> {
+    tx.execute("DELETE FROM deleted WHERE deleted_at_ms < ?1", [now_ms() - KEPT_MS])?;
+    tx.execute(
+        "DELETE FROM set_aside WHERE NOT EXISTS
+             (SELECT 1 FROM deleted d WHERE d.feature = set_aside.feature AND d.id = set_aside.entity_id)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// `command_id` is what the server recognises a repeated command by.
 pub fn queue(
     tx: &Transaction,
+    command_id: Uuid,
     feature: &str,
     method: &str,
     workspace_id: &str,
@@ -236,7 +388,7 @@ pub fn queue(
         "INSERT INTO outbox (command_id, feature, method, workspace_id, entity_id, payload)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
-            uuid::Uuid::now_v7().to_string(),
+            command_id.to_string(),
             feature,
             method,
             workspace_id,
@@ -244,6 +396,30 @@ pub fn queue(
             payload
         ],
     )?;
+    Ok(())
+}
+
+/// The requests that wait for one method, oldest first.
+pub fn unsent(db: &Connection, feature: &str, method: &str) -> Result<Vec<Vec<u8>>> {
+    let mut query = db.prepare_cached("SELECT payload FROM outbox WHERE feature = ?1 AND method = ?2 ORDER BY id")?;
+    let rows = query.query_map([feature, method], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The ids of every command that waits.
+pub fn waiting(db: &Connection) -> Result<Vec<String>> {
+    let mut query = db.prepare_cached("SELECT command_id FROM outbox ORDER BY id")?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn is_waiting(db: &Connection, command_id: &str) -> Result<bool> {
+    let query = "SELECT EXISTS (SELECT 1 FROM outbox WHERE command_id = ?1)";
+    Ok(db.query_row(query, [command_id], |row| row.get(0))?)
+}
+
+pub fn remove_command(tx: &Transaction, id: i64) -> Result<()> {
+    tx.execute("DELETE FROM outbox WHERE id = ?1", [id])?;
     Ok(())
 }
 
@@ -260,7 +436,7 @@ pub fn take_next(tx: &Transaction) -> Result<Option<Command>> {
 
 /// The server ran the command.
 pub fn accept(tx: &Transaction, sent: &Command, answer: Answer, feature: &dyn Feature) -> Result<()> {
-    tx.execute("DELETE FROM outbox WHERE id = ?1", [sent.id])?;
+    remove_command(tx, sent.id)?;
     let (version, data) = match answer {
         Answer::Saved(record) => (record.version, Some(record.data)),
         Answer::Deleted { version } => (version, None),
@@ -305,29 +481,50 @@ fn show_server_copy(tx: &Transaction, feature: &str, id: &str) -> Result<()> {
 }
 
 /// The server refused the command for good. Later commands for the record were made on top of it,
-/// so they go too. What the person wrote is kept as a problem.
-pub fn refuse(tx: &Transaction, sent: &Command, key: &str) -> Result<()> {
-    tx.execute(
-        "DELETE FROM outbox WHERE feature = ?1 AND entity_id = ?2",
-        [&sent.feature, &sent.entity_id],
-    )?;
+/// so they go too. What the person wrote is kept as a problem. Gives the ids of all these commands.
+pub fn refuse(tx: &Transaction, sent: &Command, key: &str) -> Result<Vec<String>> {
+    let mut query =
+        tx.prepare_cached("DELETE FROM outbox WHERE feature = ?1 AND entity_id = ?2 RETURNING command_id")?;
+    let gone = query
+        .query_map([&sent.feature, &sent.entity_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     if key == "deleted" {
         tx.execute(
             "UPDATE records SET server = NULL WHERE feature = ?1 AND id = ?2",
             [&sent.feature, &sent.entity_id],
         )?;
     }
-    tx.execute(
+    let kept = tx.execute(
         "INSERT INTO problems (feature, workspace_id, entity_id, key, record, created_at_ms)
          SELECT feature, workspace_id, id, ?3, coalesce(local, server, x''), ?4 FROM records
          WHERE feature = ?1 AND id = ?2",
         params![sent.feature, sent.entity_id, key, now_ms()],
     )?;
+    if kept == 0 {
+        // Not about a record, such as a new workspace.
+        add_problem(tx, &sent.feature, &sent.workspace_id, &sent.entity_id, key, &[])?;
+    }
     show_server_copy(tx, &sent.feature, &sent.entity_id)?;
     // The server never had it.
     tx.execute(
         "DELETE FROM records WHERE feature = ?1 AND id = ?2 AND version = 0 AND server IS NULL",
         [&sent.feature, &sent.entity_id],
+    )?;
+    Ok(gone)
+}
+
+pub fn add_problem(
+    tx: &Transaction,
+    feature: &str,
+    workspace_id: &str,
+    entity_id: &str,
+    key: &str,
+    record: &[u8],
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO problems (feature, workspace_id, entity_id, key, record, created_at_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![feature, workspace_id, entity_id, key, record, now_ms()],
     )?;
     Ok(())
 }
@@ -407,13 +604,24 @@ pub fn set_place(tx: &Transaction, workspace_id: &str, seq: i64) -> Result<()> {
 
 /// Erases every workspace this person isn't in any more, with what was waiting to be sent.
 pub fn keep_workspaces(tx: &Transaction, ids: &[String]) -> Result<Vec<String>> {
-    let mut query = tx.prepare("SELECT DISTINCT workspace_id FROM records UNION SELECT workspace_id FROM places")?;
+    let mut query = tx.prepare(
+        "SELECT workspace_id FROM records UNION SELECT workspace_id FROM places
+         UNION SELECT workspace_id FROM deleted UNION SELECT workspace_id FROM unsaved",
+    )?;
     let known = query
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     let gone: Vec<String> = known.into_iter().filter(|id| !ids.contains(id)).collect();
     for id in &gone {
-        for table in ["records", "outbox", "problems", "places"] {
+        for table in [
+            "records",
+            "outbox",
+            "problems",
+            "places",
+            "deleted",
+            "set_aside",
+            "unsaved",
+        ] {
             tx.execute(&format!("DELETE FROM {table} WHERE workspace_id = ?1"), [id])?;
         }
     }
@@ -428,6 +636,47 @@ pub fn answer(db: &Connection, name: &str) -> Result<Option<Vec<u8>>> {
 
 pub fn set_answer(tx: &Transaction, name: &str, answer: &[u8]) -> Result<()> {
     tx.execute("INSERT OR REPLACE INTO answers VALUES (?1, ?2)", params![name, answer])?;
+    Ok(())
+}
+
+pub fn remove_answer(tx: &Transaction, name: &str) -> Result<()> {
+    tx.execute("DELETE FROM answers WHERE name = ?1", [name])?;
+    Ok(())
+}
+
+/// Forgets all the others.
+pub fn keep_answers(tx: &Transaction, names: &[&str]) -> Result<()> {
+    let marks = vec!["?"; names.len()].join(", ");
+    let query = format!("DELETE FROM answers WHERE name NOT IN ({marks})");
+    tx.execute(&query, rusqlite::params_from_iter(names))?;
+    Ok(())
+}
+
+pub fn unsaved(db: &Connection, service: &str, id: &str) -> Result<Option<Vec<u8>>> {
+    let data = db.query_row(
+        "SELECT data FROM unsaved WHERE service = ?1 AND id = ?2",
+        [service, id],
+        |row| row.get(0),
+    );
+    Ok(data.optional()?)
+}
+
+pub fn unsaved_ids(db: &Connection, service: &str) -> Result<Vec<String>> {
+    let mut query = db.prepare("SELECT id FROM unsaved WHERE service = ?1 ORDER BY id")?;
+    let rows = query.query_map([service], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn set_unsaved(tx: &Transaction, service: &str, id: &str, workspace_id: &str, data: &[u8]) -> Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO unsaved VALUES (?1, ?2, ?3, ?4)",
+        params![service, id, workspace_id, data],
+    )?;
+    Ok(())
+}
+
+pub fn remove_unsaved(tx: &Transaction, service: &str, id: &str) -> Result<()> {
+    tx.execute("DELETE FROM unsaved WHERE service = ?1 AND id = ?2", [service, id])?;
     Ok(())
 }
 
@@ -453,6 +702,15 @@ pub fn problems(db: &Connection) -> Result<Vec<Problem>> {
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The feature shows it itself.
+pub fn drop_problem(tx: &Transaction, feature: &str, entity_id: &str) -> Result<()> {
+    tx.execute(
+        "DELETE FROM problems WHERE feature = ?1 AND entity_id = ?2",
+        [feature, entity_id],
+    )?;
+    Ok(())
 }
 
 pub fn dismiss(tx: &Transaction, id: i64) -> Result<()> {

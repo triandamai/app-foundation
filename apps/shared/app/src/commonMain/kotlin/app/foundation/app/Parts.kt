@@ -9,6 +9,7 @@ import app.foundation.feature.notes.ProblemsModel
 import app.foundation.feature.settings.Appearance
 import app.foundation.feature.settings.MembersModel
 import app.foundation.feature.settings.SettingsModel
+import app.foundation.files.FilesModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,5 +29,6 @@ fun parts(driver: Driver) = module {
     viewModelOf(::NotesModel)
     viewModelOf(::ProblemsModel)
     viewModel { (id: String, isNew: Boolean) -> NoteModel(get(), get(), get(), id, isNew) }
+    viewModel { (feature: String, ownerId: String) -> FilesModel(get(), get(), feature, ownerId) }
     viewModel { (workspaceId: String) -> MembersModel(get(), get(), workspaceId) }
 }

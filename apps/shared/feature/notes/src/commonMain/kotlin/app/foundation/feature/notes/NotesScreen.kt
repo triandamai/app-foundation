@@ -82,9 +82,9 @@ fun NotesScreen(
             }
             UiDivider()
             val notes = state.notes
-            val refused = state.refused
+            val problem = state.problem
             when {
-                refused != null -> UiEmpty(Icons.Alert, reasonText(refused.key), null) {
+                problem != null -> UiEmpty(Icons.Alert, reasonText(problem), null) {
                     UiButton(stringResource(Shared.string.try_again), model::tryAgain, kind = ButtonKind.Secondary)
                 }
                 notes == null -> Loading()
@@ -162,7 +162,7 @@ fun BoxScope.NotesToast(model: NotesModel) {
     val toast = remember(deleted, failed) {
         when {
             failed != null -> Toast(failed)
-            deleted != null -> deleted?.let { note -> Toast(text, undo) { model.undoDelete(note) } }
+            deleted != null -> deleted?.let { id -> Toast(text, undo) { model.undoDelete(id) } }
             else -> null
         }
     }

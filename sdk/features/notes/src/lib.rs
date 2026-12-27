@@ -1,9 +1,13 @@
 //! Notes on the device: the example every other feature can be modelled on.
 
+mod drafts;
+
 use async_trait::async_trait;
 use foundation_engine::{Answer, Context, Feature, Page, Result, SdkError, ServerRecord, Stored, now_ms};
 use foundation_proto::notes::*;
 use prost::Message;
+
+pub use drafts::NoteDrafts;
 
 pub struct Notes;
 
@@ -46,11 +50,8 @@ fn check_body(body: Option<&str>) -> Result<()> {
     }
 }
 
-impl NotesHandler for Notes {
-    type Context = Context;
-    type Error = SdkError;
-
-    async fn create(&self, ctx: &Context, request: CreateNote) -> Result<Note> {
+impl Notes {
+    fn make(ctx: &Context, request: CreateNote) -> Result<Note> {
         check_body(request.body.as_deref())?;
         let note = Note {
             id: request.id.clone(),
@@ -64,7 +65,7 @@ impl NotesHandler for Notes {
         ctx.records::<Self>().create(note, "Create", &request)
     }
 
-    async fn update(&self, ctx: &Context, request: UpdateNote) -> Result<Note> {
+    fn change(ctx: &Context, request: UpdateNote) -> Result<Note> {
         let title = request.title.as_deref().map(check_title).transpose()?;
         check_body(request.body.as_deref())?;
         let edit = |note: &mut Note| {
@@ -81,8 +82,22 @@ impl NotesHandler for Notes {
                 }
             })
     }
+}
+
+impl NotesHandler for Notes {
+    type Context = Context;
+    type Error = SdkError;
+
+    async fn create(&self, ctx: &Context, request: CreateNote) -> Result<Note> {
+        Self::make(ctx, request)
+    }
+
+    async fn update(&self, ctx: &Context, request: UpdateNote) -> Result<Note> {
+        Self::change(ctx, request)
+    }
 
     async fn delete(&self, ctx: &Context, request: DeleteNote) -> Result<Deleted> {
+        drafts::finish(ctx, &request.id)?;
         let version = ctx.records::<Self>().delete(&request.id, "Delete", &request)?;
         Ok(Deleted {
             id: request.id,
@@ -90,8 +105,11 @@ impl NotesHandler for Notes {
         })
     }
 
-    /// Needs a connection: the device doesn't keep what was deleted.
+    /// What another device deleted isn't here any more, so that needs a connection.
     async fn restore(&self, ctx: &Context, request: RestoreNote) -> Result<Note> {
+        if let Some(note) = ctx.records::<Self>().restore(&request.id, "Restore", &request)? {
+            return Ok(note);
+        }
         ctx.remote(Self::FEATURE, "Restore", &request).await
     }
 
@@ -107,7 +125,7 @@ impl NotesHandler for Notes {
         })
     }
 
-    /// Newest first, all in one page.
+    /// Pinned ones first, then the last changed. All in one page.
     async fn list(&self, ctx: &Context, request: ListNotes) -> Result<NoteList> {
         let mut items = ctx.records::<Self>().list(&request.workspace_id)?;
         let search = request.search.unwrap_or_default().trim().to_lowercase();
@@ -115,7 +133,7 @@ impl NotesHandler for Notes {
             let body = note.body.as_deref().unwrap_or_default();
             search.is_empty() || note.title.to_lowercase().contains(&search) || body.to_lowercase().contains(&search)
         });
-        items.reverse();
+        items.sort_by(|a, b| (b.pinned, b.updated_at_ms, &b.id).cmp(&(a.pinned, a.updated_at_ms, &a.id)));
         Ok(NoteList { items, more: false })
     }
 }

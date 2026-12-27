@@ -4,6 +4,7 @@
 pub mod google;
 
 mod database;
+mod line;
 mod mailbox;
 mod people;
 mod served;
@@ -14,17 +15,20 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request};
-use foundation_core::config::{Broker, Google};
+use foundation_core::config::{self, Broker, Google};
 use foundation_core::{Feature, Redis};
 use foundation_proto::common::ErrorBody;
 use foundation_server::{AppState, REQUEST_TIMEOUT, Services, router};
+use foundation_storage::Storage;
 use prost::Message;
 use sqlx::PgPool;
+use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use database::TestDatabase;
+pub use line::StorageLine;
 pub use mailbox::Mailbox;
 pub use people::{Person, new_device};
 pub use served::{Network, Served};
@@ -45,6 +49,19 @@ pub fn redis_that_is_down() -> Redis {
     Redis::new("redis://127.0.0.1:1", "down").expect("a valid Redis address")
 }
 
+/// The one from `infra/compose.yml`, with a bucket for tests and small limits.
+pub fn storage_settings() -> config::Storage {
+    config::Storage {
+        endpoint: "http://127.0.0.1:9010".into(),
+        region: "auto".into(),
+        bucket: "foundation-test".into(),
+        access_key: "development-only-storage".into(),
+        secret_key: "development-only-storage-secret".into(),
+        largest_file: 20 * 1024 * 1024,
+        largest_workspace: 40 * 1024 * 1024,
+    }
+}
+
 type WithDb = Box<dyn FnOnce(PgPool) -> Vec<Box<dyn Feature>> + Send>;
 
 pub struct Setup {
@@ -59,6 +76,7 @@ pub struct Setup {
     pub migrated: bool,
     /// Signing in with Google is set up, with the stand-in from `infra/google`.
     pub google: bool,
+    pub storage: Option<config::Storage>,
 }
 
 impl Default for Setup {
@@ -71,6 +89,7 @@ impl Default for Setup {
             redis_down: false,
             migrated: true,
             google: true,
+            storage: Some(storage_settings()),
         }
     }
 }
@@ -97,6 +116,16 @@ pub async fn app_with(setup: Setup) -> TestApp {
     } else {
         redis()
     };
+    if setup.storage.is_some() {
+        // Once for each program with tests is enough.
+        static BUCKET: OnceCell<()> = OnceCell::const_new();
+        BUCKET
+            .get_or_init(async || {
+                let storage = Storage::new(&storage_settings()).expect("valid settings");
+                storage.make_bucket().await.expect("storage from infra/compose.yml");
+            })
+            .await;
+    }
     let mailbox = Mailbox::default();
     let services = Services {
         db: db.clone(),
@@ -117,6 +146,7 @@ pub async fn app_with(setup: Setup) -> TestApp {
             auth_url: "http://127.0.0.1:8096/auth".into(),
             token_url: "http://127.0.0.1:8096/token".into(),
         }),
+        storage: setup.storage,
     };
     let mut features = setup.features;
     if let Some(more) = setup.with_db {

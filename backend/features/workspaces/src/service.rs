@@ -113,8 +113,21 @@ impl WorkspacesHandler for Workspaces {
     async fn create(&self, ctx: &RequestContext, request: CreateRequest) -> Result<Workspace, AppError> {
         let me = ctx.user()?.user_id;
         let name = clean_name(&request.name)?;
+        let id = match &request.id {
+            Some(id) => id.parse().map_err(|_| AppError::invalid("invalid_id", "id"))?,
+            None => Uuid::now_v7(),
+        };
         once(&self.db, ctx, async |tx| {
-            let id = create_workspace(&mut *tx, me, name, false).await?;
+            // A very late repeat, unless the id belongs to something else.
+            match repo::find(&mut *tx, id, me).await {
+                Ok(row) => return Ok(workspace(row)),
+                Err(AppError::NotFound) if repo::exists(&mut *tx, id).await? => {
+                    return Err(AppError::Conflict("id_taken"));
+                }
+                Err(AppError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+            create_workspace(&mut *tx, id, me, name, false).await?;
             outbox::signal_user(&mut *tx, me).await?;
             Ok(workspace(repo::find(tx, id, me).await?))
         })

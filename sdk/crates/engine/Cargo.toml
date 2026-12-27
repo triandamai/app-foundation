@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 foundation-proto.workspace = true
 async-trait.workspace = true
+bytes.workspace = true
+http-body.workspace = true
 prost.workspace = true
 reqwest.workspace = true
 rumqttc.workspace = true

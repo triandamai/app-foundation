@@ -61,6 +61,18 @@ impl From<prost::DecodeError> for SdkError {
     }
 }
 
+/// Something is wrong with a file on this device, or there is no room for it.
+impl From<std::io::Error> for SdkError {
+    fn from(error: std::io::Error) -> Self {
+        use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+        tracing::error!(%error, "a file on this device can't be used");
+        Self::new(match error.kind() {
+            StorageFull | QuotaExceeded => "device_full",
+            _ => "file_unreadable",
+        })
+    }
+}
+
 impl From<rusqlite::Error> for SdkError {
     fn from(error: rusqlite::Error) -> Self {
         tracing::error!(%error, "the local database failed");

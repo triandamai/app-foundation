@@ -4,77 +4,74 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.foundation.driver.CurrentWorkspace
 import app.foundation.driver.Driver
-import app.foundation.driver.Refused
 import app.foundation.proto.accounts.Device
 import app.foundation.proto.accounts.User
 import app.foundation.proto.workspaces.Invitation
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 
 data class SettingsState(
-    /** Null while loading, or if it can't be read right now. */
+    /** Null while loading, or if this device doesn't know. */
     val user: User? = null,
     val devices: List<Device>? = null,
     val invitations: List<Invitation> = emptyList(),
-    val refused: Refused? = null,
+    /** Why something is missing. */
+    val problem: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalUuidApi::class)
 class SettingsModel(
     private val driver: Driver,
     val workspace: CurrentWorkspace,
     val appearance: Appearance,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(SettingsState())
-    val state: StateFlow<SettingsState> = mutable.asStateFlow()
+    private val attempts = MutableStateFlow(0)
+    val state: StateFlow<SettingsState> = attempts.flatMapLatest { read() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
     val status = driver.status
     val task = Task(viewModelScope)
 
-    init {
-        viewModelScope.launch {
-            // Again when the connection is back.
-            driver.status.map { it.online }.distinctUntilChanged().collect { read() }
-        }
-    }
-
     fun tryAgain() {
-        viewModelScope.launch { read() }
+        attempts.value++
     }
 
     fun rename(name: String, done: () -> Unit) = task.run {
-        val user = driver.accounts.updateMe(name)
-        mutable.update { it.copy(user = user) }
+        driver.accounts.updateMe(name)
         done()
     }
 
-    fun signOutDevice(device: Device) = task.run {
-        driver.accounts.signOutDevice(device.id)
-        mutable.update { it.copy(devices = driver.accounts.listDevices().items) }
-    }
+    fun signOutDevice(device: Device) = task.run { driver.accounts.signOutDevice(device.id) }
 
     fun signOut() = task.run { driver.accounts.signOut() }
 
+    fun choose(workspaceId: String) = task.run { workspace.choose(workspaceId) }
+
     fun createWorkspace(name: String, done: () -> Unit) = task.run {
-        workspace.choose(driver.workspaces.create(name).id)
+        workspace.choose(driver.workspaces.create(name, Uuid.generateV7().toString()).id)
         done()
     }
 
     fun join(invitation: Invitation) = task.run {
         workspace.choose(driver.workspaces.acceptInvitation(invitation.id).id)
-        mutable.update { it.copy(invitations = driver.workspaces.myInvitations().items) }
     }
 
-    private suspend fun read() = try {
-        val user = driver.accounts.me()
-        val devices = driver.accounts.listDevices().items.sortedByDescending { it.current }
-        val invitations = driver.workspaces.myInvitations().items
-        mutable.value = SettingsState(user, devices, invitations)
-    } catch (refused: Refused) {
-        // What is known stays.
-        mutable.update { it.copy(refused = refused) }
+    private fun read() = combine(
+        driver.accounts.watchMe(),
+        driver.accounts.watchListDevices(),
+        driver.workspaces.watchMyInvitations(),
+    ) { user, devices, invitations ->
+        SettingsState(
+            user.answer,
+            devices.answer?.items?.sortedByDescending { it.current },
+            invitations.answer?.items.orEmpty(),
+            user.problem ?: devices.problem ?: invitations.problem,
+        )
     }
 }

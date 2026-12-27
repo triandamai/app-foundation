@@ -3,6 +3,7 @@ use std::time::Duration;
 use anyhow::Context;
 use foundation_core::config::{Config, Environment};
 use foundation_server::{AppState, Services, migrate, router};
+use foundation_storage::Storage;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -25,6 +26,12 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("Postgres can't be reached")?;
     migrate(&db).await.context("the database couldn't be updated")?;
+
+    if let (Environment::Development, Some(storage)) = (config.environment, &config.storage)
+        && Storage::new(storage)?.make_bucket().await.is_err()
+    {
+        tracing::warn!("storage isn't running, so files can't be sent");
+    }
 
     let state = AppState::new(Services::new(&config, db.clone())?, vec![])?;
     let background = [
