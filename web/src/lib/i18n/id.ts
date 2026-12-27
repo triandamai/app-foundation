@@ -151,5 +151,6 @@ export const id: Words = {
 			{ title: 'Tidak ada yang hilang', text: 'Jika dua orang mengubah catatan yang sama, kamu yang memilih kata mana yang dipakai.' },
 		],
 	},
+	signedInApp: { title: 'Kembali ke aplikasi', text: 'Halaman ini bisa ditutup.' },
 	missing: { title: 'Halaman ini tidak ada', text: 'Periksa alamatnya, atau kembali ke awal.', start: 'Ke halaman awal' },
 };

@@ -20,6 +20,9 @@ fun reasonText(key: String): String = stringResource(
         "code_expired" -> Res.string.reason_code_expired
         "wrong_credentials" -> Res.string.reason_wrong_credentials
         "account_exists" -> Res.string.reason_account_exists
+        "google_failed" -> Res.string.reason_google_failed
+        "google_unsure" -> Res.string.reason_google_unsure
+        "no_browser" -> Res.string.reason_no_browser
         "no_account" -> Res.string.reason_no_account
         "name_required" -> Res.string.reason_name_required
         "name_too_long" -> Res.string.reason_name_too_long

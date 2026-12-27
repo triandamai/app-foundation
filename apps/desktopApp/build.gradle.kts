@@ -33,7 +33,7 @@ compose.desktop {
             packageVersion = providers.gradleProperty("app.versionName").get().replace(Regex("^0\\."), "1.")
             macOS { bundleID = providers.gradleProperty("app.id").get() }
             // Java's own modules that the libraries need.
-            modules("java.net.http", "java.sql", "jdk.unsupported")
+            modules("java.net.http", "java.sql", "jdk.httpserver", "jdk.unsupported")
         }
     }
 }

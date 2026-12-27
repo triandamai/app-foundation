@@ -19,6 +19,7 @@ fun startDesktopDriver(serverUrl: String, folder: File): RunningDriver {
         secrets = openKeyring(folder.path) ?: FileSecrets(folder.resolve("secrets")),
         device = NewDevice(name = computerName(), platform = platformName()),
         preferences = FilePreferences(folder.resolve("preferences.properties")),
+        browser = DesktopBrowser(),
     )
 }
 

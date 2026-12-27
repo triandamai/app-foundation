@@ -1,12 +1,14 @@
 package app.foundation.android
 
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import app.foundation.app.App
 import app.foundation.driver.RunningDriver
+import app.foundation.driver.cameBack
 import app.foundation.driver.startAndroidDriver
 
 class FoundationApplication : Application() {
@@ -20,6 +22,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { App(running.driver) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        running.cameBack(intent)
     }
 
     override fun onStart() {

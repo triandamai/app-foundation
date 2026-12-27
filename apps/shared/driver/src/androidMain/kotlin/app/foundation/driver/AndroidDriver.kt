@@ -18,6 +18,7 @@ fun startAndroidDriver(context: Context, serverUrl: String): RunningDriver = sta
     secrets = KeystoreSecrets(context.applicationContext),
     device = NewDevice(name = Build.MODEL, platform = "android"),
     preferences = SharedPreferences(context.applicationContext),
+    browser = AndroidBrowser(context.applicationContext),
 )
 
 /** Encrypted with a key that never leaves the phone's Keystore. */

@@ -1,5 +1,6 @@
 package app.foundation.testing
 
+import app.foundation.driver.Browser
 import app.foundation.driver.Driver
 import app.foundation.driver.Events
 import app.foundation.driver.Preferences
@@ -18,6 +19,9 @@ class FakeServer : ProtoCalls {
     private val events = Events()
     private val stored = mutableMapOf<String, String>()
 
+    /** Gets the address that was opened, and gives what it sends back. */
+    var website: suspend (address: String) -> Map<String, String>? = { null }
+
     val driver = Driver(
         calls = this,
         reported = events,
@@ -27,6 +31,9 @@ class FakeServer : ProtoCalls {
             override fun write(key: String, value: String?) {
                 if (value == null) stored.remove(key) else stored[key] = value
             }
+        },
+        browser = object : Browser {
+            override suspend fun visit(page: (to: String) -> String) = website(page("app"))
         },
     )
 

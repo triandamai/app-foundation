@@ -19,7 +19,10 @@ import app.foundation.proto.accounts.CodeSent
 import app.foundation.proto.accounts.ResetPasswordRequest
 import app.foundation.proto.accounts.SendCodeRequest
 import app.foundation.proto.accounts.Session
+import app.foundation.proto.accounts.OptionsRequest
+import app.foundation.proto.accounts.SignInOptions
 import app.foundation.proto.accounts.SignInWithCodeRequest
+import app.foundation.proto.accounts.SignInWithGoogleRequest
 import app.foundation.proto.accounts.SignInWithPasswordRequest
 import app.foundation.proto.accounts.SignUpRequest
 import app.foundation.testing.FakeServer
@@ -27,7 +30,10 @@ import app.foundation.testing.pictures
 import app.foundation.testing.screenTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlinx.coroutines.awaitCancellation
+import okio.ByteString.Companion.encodeUtf8
 
 class SignInTest {
     private val server = FakeServer().apply {
@@ -125,6 +131,60 @@ class SignInTest {
         }
     }
 
+    private fun withGoogle(back: suspend (String) -> Map<String, String>?) {
+        server.on<OptionsRequest>("accounts/Options") { SignInOptions(google_page = "https://example.com/google") }
+        server.on<SignInWithGoogleRequest>("accounts/SignInWithGoogle") { Session() }
+        server.website = back
+    }
+
+    @Test
+    fun `signs in with Google, and keeps the secret to itself`() {
+        var opened = ""
+        withGoogle {
+            opened = it
+            mapOf("code" to "abc")
+        }
+        test {
+            press("Continue with Google")
+            waitForIdle()
+            val asked = server.asked<SignInWithGoogleRequest>().single()
+            assertEquals("abc", asked.code)
+            val challenge = asked.verifier.encodeUtf8().sha256().base64Url().trimEnd('=')
+            assertEquals("https://example.com/google?to=app&challenge=$challenge", opened)
+            assertFalse(asked.verifier in opened)
+        }
+    }
+
+    @Test
+    fun `waiting for the browser can be stopped`() {
+        withGoogle { awaitCancellation() }
+        test {
+            press("Continue with Google")
+            onNodeWithText("Email me a code").assertDoesNotExist()
+            press("Cancel")
+            onNodeWithText("Email me a code").assertIsDisplayed()
+            assertEquals(emptyList(), server.asked<SignInWithGoogleRequest>())
+        }
+    }
+
+    @Test
+    fun `what the website says about Google is explained, and changing your mind is not`() {
+        withGoogle { mapOf("problem" to "google_unsure") }
+        test {
+            press("Continue with Google")
+            onNodeWithText("Google can't confirm this email address. Use a code sent to it instead.").assertIsDisplayed()
+            withGoogle { mapOf("problem" to "cancelled") }
+            press("Continue with Google")
+            onNodeWithText("Google can't confirm this email address. Use a code sent to it instead.").assertDoesNotExist()
+        }
+        assertEquals(emptyList(), server.asked<SignInWithGoogleRequest>())
+    }
+
+    @Test
+    fun `there is no Google button when the server can't do it`() = test {
+        onNodeWithText("Continue with Google").assertDoesNotExist()
+    }
+
     @Test
     fun `resets a password`() = test {
         field("Email").performTextInput("ayu@example.com")
@@ -138,7 +198,9 @@ class SignInTest {
 
     @Test
     fun `pictures of every step`() {
+        withGoogle { awaitCancellation() }
         pictures("sign-in", screen = { SignInScreen(remember { SignInModel(server.driver) }) })
+        pictures("sign-in-google", screen = { SignInScreen(remember { SignInModel(server.driver) }) }) { press("Continue with Google") }
         server.on<SignUpRequest>("accounts/SignUp") { throw Refused("wrong_code", mapOf("field" to "code")) }
         pictures("sign-up-code", language = "id", screen = { SignInScreen(remember { SignInModel(server.driver) }) }) {
             press("Buat akun")

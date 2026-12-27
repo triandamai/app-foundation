@@ -22,13 +22,14 @@ internal fun startDriver(
     secrets: SecretStore,
     device: NewDevice,
     preferences: Preferences,
+    browser: Browser,
 ): RunningDriver {
     val events = Events()
     val listener = object : EventListener {
         override fun onEvent(event: ByteArray) = events.tell(Event.ADAPTER.decode(event))
     }
     val sdk = Sdk(serverUrl, folder, secrets, listener)
-    return RunningDriver(Driver(SdkCalls(sdk), events, device, preferences), sdk)
+    return RunningDriver(Driver(SdkCalls(sdk), events, device, preferences, browser), sdk)
 }
 
 private class SdkCalls(private val sdk: Sdk) : ProtoCalls {

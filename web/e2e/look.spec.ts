@@ -45,6 +45,8 @@ test('home, signing in and a missing page', async ({ page }) => {
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByLabel('Email')).toHaveAttribute('aria-invalid', 'true');
 	await look(page, 'sign-in-wrong', () => expect(page.getByLabel('Email')).toBeVisible());
+	await page.goto('/google/done');
+	await look(page, 'google-done', () => expect(page.getByText('Go back to the app')).toBeVisible());
 	await page.goto('/nowhere');
 	await look(page, 'missing', () => expect(page.getByText("This page doesn't exist")).toBeVisible());
 });

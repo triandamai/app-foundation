@@ -1,27 +1,10 @@
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use foundation_proto::accounts::*;
 use foundation_proto::workspaces::{ListRequest, WorkspaceList};
+use foundation_test_support::google::{GOOGLES, challenge, google_code};
 use foundation_test_support::{Person, Setup, TestApp, app, app_with, new_device};
-use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use serde_json::json;
 
-const GOOGLES: &str = "the website's verifier";
 const DEVICES: &str = "the device's verifier";
-
-fn challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
-}
-
-/// What Google sends someone back with. The stand-in reads who it is from the code.
-fn google_code(id: &str, email: &str, more: Value) -> String {
-    let mut who = json!({
-        "sub": id, "email": email, "name": "Ayu Lestari", "email_verified": true, "challenge": challenge(GOOGLES),
-    });
-    let more = more.as_object().unwrap().clone();
-    who.as_object_mut().unwrap().extend(more);
-    URL_SAFE_NO_PAD.encode(who.to_string())
-}
 
 async fn confirm(app: &TestApp, google_code: String) -> Result<String, String> {
     let request = ConfirmGoogleRequest {

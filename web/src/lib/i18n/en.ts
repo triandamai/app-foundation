@@ -150,5 +150,6 @@ export const en = {
 			{ title: 'Nothing gets lost', text: 'If two people change the same note, you choose which words to keep.' },
 		],
 	},
+	signedInApp: { title: 'Go back to the app', text: 'You can close this page.' },
 	missing: { title: "This page doesn't exist", text: 'Check the address, or go back to the start.', start: 'Go to the start' },
 };

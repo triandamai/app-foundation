@@ -19,6 +19,9 @@
     <string name="reason_code_expired">That code no longer works. Ask for a new one.</string>
     <string name="reason_wrong_credentials">The email or password isn't right. Try again, or get a code by email.</string>
     <string name="reason_account_exists">There is already an account with this email. Sign in instead.</string>
+    <string name="reason_google_failed">Google didn't confirm it was you. Try again.</string>
+    <string name="reason_google_unsure">Google can't confirm this email address. Use a code sent to it instead.</string>
+    <string name="reason_no_browser">There is no browser to open. Use an email code instead.</string>
     <string name="reason_no_account">There is no account with this email yet. Create one instead.</string>
     <string name="reason_name_required">Enter a name.</string>
     <string name="reason_name_too_long">Use a shorter name.</string>

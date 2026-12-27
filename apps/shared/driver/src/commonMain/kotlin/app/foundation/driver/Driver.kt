@@ -21,7 +21,13 @@ import kotlinx.coroutines.flow.update
  *
  * Add a line here for each new feature.
  */
-class Driver(calls: ProtoCalls, private val reported: Events, val device: NewDevice, val preferences: Preferences) {
+class Driver(
+    calls: ProtoCalls,
+    private val reported: Events,
+    val device: NewDevice,
+    val preferences: Preferences,
+    val browser: Browser,
+) {
     val accounts = AccountsClient(calls)
     val workspaces = WorkspacesClient(calls)
     val notes = NotesClient(calls)
@@ -60,3 +66,18 @@ interface Preferences {
     fun read(key: String): String?
     fun write(key: String, value: String?)
 }
+
+/** The person's own browser, for what can't be done in the app. */
+interface Browser {
+    /**
+     * Opens a page and waits until it sends the person back. [page] makes its address, and gets
+     * what the website has to be told about where "back" is.
+     *
+     * Gives what came back with them, or null if they gave up.
+     */
+    suspend fun visit(page: (to: String) -> String): Map<String, String>?
+}
+
+/** What is behind the question mark. Our website only sends back plain letters and digits. */
+internal fun arrivedWith(address: String): Map<String, String> =
+    address.substringAfter('?', "").split('&').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }

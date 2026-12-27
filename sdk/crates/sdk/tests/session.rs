@@ -1,11 +1,13 @@
 mod common;
 
 use common::*;
-use foundation_proto::accounts::{Done, MeRequest, SignOutRequest, User};
+use foundation_proto::accounts::{
+    Done, MeRequest, OptionsRequest, Session, SignInOptions, SignInWithGoogleRequest, SignOutRequest, User,
+};
 use foundation_proto::notes::{ListNotes, Note, NoteList, RestoreNote};
 use foundation_proto::sync::event;
 use foundation_proto::workspaces::{CreateRequest, ListRequest, Workspace, WorkspaceList};
-use foundation_test_support::Person;
+use foundation_test_support::{Person, google, new_device};
 
 fn files(device: &Device) -> usize {
     std::fs::read_dir(device.folder.path()).unwrap().count()
@@ -21,6 +23,26 @@ async fn the_app_never_sees_tokens() {
     assert!(session.access_token.is_empty() && session.refresh_token.is_empty());
     let answer = phone.call::<Done>("accounts/Refresh", SignOutRequest {}).await;
     assert!(answer.is_err(), "swapping tokens is the SDK's business");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_with_google_is_signing_in() {
+    let app = live().await;
+    let ayu = Person::sign_up(&app, "ayu@gmail.com").await;
+    let phone = Device::signed_out(&app, &ayu).await;
+    let options: SignInOptions = phone.call("accounts/Options", OptionsRequest {}).await.unwrap();
+    assert!(options.google_page.ends_with("/google"));
+
+    let request = SignInWithGoogleRequest {
+        code: google::confirmed(&app, "ayu@gmail.com", "kept on the phone").await,
+        verifier: "kept on the phone".into(),
+        device: new_device(),
+    };
+    let session: Session = phone.call("accounts/SignInWithGoogle", request).await.unwrap();
+    assert!(session.access_token.is_empty() && session.refresh_token.is_empty());
+    assert!(phone.status().await.signed_in);
+    phone.create("Milk").await;
+    phone.settled().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

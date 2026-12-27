@@ -72,7 +72,13 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Answers worth having offline.
 const KEPT: &[&str] = &["accounts/Me", "workspaces/List"];
-const SIGN_IN: &[&str] = &["SignUp", "SignInWithCode", "SignInWithPassword", "ResetPassword"];
+const SIGN_IN: &[&str] = &[
+    "SignUp",
+    "SignInWithCode",
+    "SignInWithPassword",
+    "SignInWithGoogle",
+    "ResetPassword",
+];
 
 impl Engine {
     /// Call it inside a Tokio runtime. If someone was signed in, they still are.

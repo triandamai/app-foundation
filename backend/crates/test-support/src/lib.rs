@@ -1,6 +1,8 @@
 //! A whole server for a test, with its own database and its own corner of Redis.
 //! Needs the services from `infra/compose.yml`.
 
+pub mod google;
+
 mod database;
 mod mailbox;
 mod people;

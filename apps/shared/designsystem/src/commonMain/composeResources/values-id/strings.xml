@@ -19,6 +19,9 @@
     <string name="reason_code_expired">Kode itu sudah tidak berlaku. Minta kode baru.</string>
     <string name="reason_wrong_credentials">Email atau kata sandi salah. Coba lagi, atau minta kode lewat email.</string>
     <string name="reason_account_exists">Email ini sudah punya akun. Silakan masuk.</string>
+    <string name="reason_google_failed">Google tidak mengonfirmasi bahwa ini kamu. Coba lagi.</string>
+    <string name="reason_google_unsure">Google tidak bisa memastikan alamat email ini. Pakai kode yang dikirim ke sana.</string>
+    <string name="reason_no_browser">Tidak ada browser yang bisa dibuka. Pakai kode lewat email.</string>
     <string name="reason_no_account">Belum ada akun dengan email ini. Buat akun dulu.</string>
     <string name="reason_name_required">Isi nama.</string>
     <string name="reason_name_too_long">Pakai nama yang lebih pendek.</string>

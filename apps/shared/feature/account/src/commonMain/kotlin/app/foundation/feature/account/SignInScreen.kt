@@ -104,7 +104,15 @@ fun SignInScreen(model: SignInModel) {
                 enabled = state.busy == null,
                 busy = state.busy == Button.Main,
             )
+            if (state.googlePage != null && !state.codeStep) {
+                UiButton(
+                    stringResource(Res.string.google), model::google, wide,
+                    ButtonKind.Secondary, enabled = state.busy == null, busy = state.busy == Button.Google,
+                )
+            }
             when {
+                // Nothing tells the app that they closed the browser.
+                state.busy == Button.Google -> UiButton(stringResource(Res.string.cancel), model::stopGoogle, wide, ButtonKind.Quiet)
                 state.step == Step.SignIn -> {
                     UiButton(
                         stringResource(Res.string.email_code), { model.signInWithCode(language) }, wide,

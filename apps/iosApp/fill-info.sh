@@ -20,6 +20,8 @@ else
 fi
 
 set_key CFBundleDisplayName string "$(value app.name)"
+# The system uses this one when it asks the person something.
+set_key CFBundleName string "$(value app.name)"
 set_key ServerUrl string "$server"
 set_key CFBundleShortVersionString string "$(value app.versionName)"
 set_key CFBundleVersion string "$(value app.versionCode)"
