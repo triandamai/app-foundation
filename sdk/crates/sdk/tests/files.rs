@@ -197,6 +197,25 @@ async fn a_picture_added_offline_is_there_at_once_and_reaches_the_other_device()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_upload_that_stands_still_shows_how_far_it_came() {
+    let World { app, line, ayu } = world().await;
+    let phone = Device::of(&app, &ayu).await;
+    let note = phone.create("Film").await;
+    phone.settled().await;
+    let screen = Screen::open(&phone, &note).await;
+    line.sent();
+    line.hold_after(9 * MIB as i64);
+    screen.add("film.mp4", &bytes(18 * MIB)).await.unwrap();
+    screen
+        .sees("half of it has gone", |list| {
+            list.items.len() == 1 && list.items[0].percent >= 49
+        })
+        .await;
+    line.go_on();
+    screen.state(TransferState::Ready).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_broken_upload_continues_and_nothing_waits_for_it() {
     let World { app, line, ayu } = world().await;
     let mut phone = Device::of(&app, &ayu).await;
@@ -207,7 +226,15 @@ async fn a_broken_upload_continues_and_nothing_waits_for_it() {
     line.sent();
     // Two parts go at a time, so at least one of them has arrived by then.
     line.break_after(17 * MIB as i64);
+    // Here it can all go out before a screen could show anything.
+    line.hold_after(9 * MIB as i64);
     screen.add("film.mp4", &film).await.unwrap();
+    screen
+        .sees("it moves", |list| {
+            list.items.iter().any(|transfer| transfer.percent > 0)
+        })
+        .await;
+    line.go_on();
     until("the line broke", async || line.is_down()).await;
 
     // The rest goes on meanwhile.

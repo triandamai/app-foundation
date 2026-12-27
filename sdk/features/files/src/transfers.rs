@@ -14,7 +14,6 @@ use futures::{StreamExt, TryStreamExt, stream};
 use prost::Message;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
-use tokio::time::Instant;
 
 use crate::place::{self, Place};
 use crate::{Files, preview};
@@ -74,7 +73,6 @@ struct Moving {
 #[derive(Default)]
 struct Live {
     moving: HashMap<String, Moving>,
-    told: Option<Instant>,
     /// Files that someone works on, which must not be tidied away.
     busy: BTreeSet<String>,
     /// Previews that a list needs, and the workspace of each.
@@ -101,18 +99,29 @@ impl Shared {
         ctx.changed(NAME);
     }
 
-    pub fn moved(&self, ctx: &Context, id: &str, bytes: usize) {
-        let mut live = self.live();
-        if let Some(moving) = live.moving.get_mut(id) {
+    pub fn moved(&self, id: &str, bytes: usize) {
+        if let Some(moving) = self.live().moving.get_mut(id) {
             moving.done += bytes as i64;
         }
-        let due = live.told.is_none_or(|told| told.elapsed() >= TELL_EVERY);
-        if due {
-            live.told = Some(Instant::now());
-        }
-        drop(live);
-        if due {
-            ctx.changed(NAME);
+    }
+
+    /// Does the work and shows how far it is, also when nothing moves for a while.
+    pub async fn showing<T>(&self, ctx: &Context, id: &str, work: impl Future<Output = T>) -> T {
+        let far = || self.live().moving.get(id).map(|moving| moving.done);
+        let show = async {
+            let mut shown = far();
+            loop {
+                tokio::time::sleep(TELL_EVERY).await;
+                let now = far();
+                if now != shown {
+                    shown = now;
+                    ctx.changed(NAME);
+                }
+            }
+        };
+        tokio::select! {
+            result = work => result,
+            () = show => unreachable!("it never ends"),
         }
     }
 
@@ -273,10 +282,12 @@ impl FileTransfers {
         let link = links.items.into_iter().next().ok_or_else(|| SdkError::new("deleted"))?;
         place.prepare()?;
         let shared = self.shared.clone();
-        let (seen_by, id) = (ctx.clone(), file.id.clone());
+        let id = file.id.clone();
         shared.starts(ctx, &id, true, 0, file.size);
-        let got = move |bytes| shared.moved(&seen_by, &id, bytes);
-        let result = ctx.fetch(&link.url, &place.file(), got).await;
+        let got = move |bytes| shared.moved(&id, bytes);
+        let path = place.file();
+        let fetched = ctx.fetch(&link.url, &path, got);
+        let result = self.shared.showing(ctx, &file.id, fetched).await;
         self.shared.stops(ctx, &file.id);
         result
     }

@@ -122,7 +122,7 @@ impl FileTransfers {
         let left: i64 = missing.parts.iter().map(|part| length(part.number)).sum();
         self.shared.starts(ctx, &file.id, false, size - left, size);
         let (parts, path) = (&parts, &path);
-        stream::iter(missing.parts)
+        let sending = stream::iter(missing.parts)
             .map(|link| async move {
                 if !ctx.is_here("files", &file.id)? {
                     return Err(SdkError::new("deleted"));
@@ -132,12 +132,12 @@ impl FileTransfers {
                 let md5 = parts
                     .get(link.number as usize - 1)
                     .ok_or_else(|| SdkError::new("internal"))?;
-                let (shared, seen_by, id) = (self.shared.clone(), ctx.clone(), file.id.clone());
-                let sent = move |bytes| shared.moved(&seen_by, &id, bytes);
+                let (shared, id) = (self.shared.clone(), file.id.clone());
+                let sent = move |bytes| shared.moved(&id, bytes);
                 ctx.send_bytes(&link.url, &STANDARD.encode(md5), bytes, sent).await
             })
             .buffer_unordered(PARTS_AT_ONCE)
-            .try_collect()
-            .await
+            .try_collect();
+        self.shared.showing(ctx, &file.id, sending).await
     }
 }

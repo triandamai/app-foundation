@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::time::Duration;
 
 use foundation_core::config;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -16,6 +17,8 @@ struct State {
     /// How many more bytes go to storage before the line breaks. Below zero there is no end.
     left: AtomicI64,
     sent: AtomicI64,
+    /// After how many bytes everything stands still, without the connection ending. Zero is never.
+    hold: AtomicI64,
 }
 
 pub struct StorageLine {
@@ -56,6 +59,15 @@ impl StorageLine {
         self.state.left.store(bytes, Ordering::SeqCst);
     }
 
+    /// Lets this many bytes through and then stands still, until it is told to go on.
+    pub fn hold_after(&self, bytes: i64) {
+        self.state.hold.store(bytes, Ordering::SeqCst);
+    }
+
+    pub fn go_on(&self) {
+        self.state.hold.store(0, Ordering::SeqCst);
+    }
+
     pub fn is_down(&self) -> bool {
         self.state.down.load(Ordering::SeqCst)
     }
@@ -89,6 +101,9 @@ async fn carry(near: TcpStream, state: Arc<State>) {
                 return;
             }
             let length = length as i64;
+            while (1..=state.sent.load(Ordering::SeqCst)).contains(&state.hold.load(Ordering::SeqCst)) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
             state.sent.fetch_add(length, Ordering::SeqCst);
             let left = state.left.load(Ordering::SeqCst);
             if left >= 0 && state.left.fetch_sub(length, Ordering::SeqCst) <= length {
