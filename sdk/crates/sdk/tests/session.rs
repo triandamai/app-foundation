@@ -6,7 +6,7 @@ use foundation_proto::accounts::{
 };
 use foundation_proto::notes::{ListNotes, Note, NoteList, RestoreNote};
 use foundation_proto::sync::event;
-use foundation_proto::workspaces::{CreateRequest, ListRequest, Workspace, WorkspaceList};
+use foundation_proto::workspaces::{CreateRequest, Invitation, InviteRequest, ListRequest, Workspace, WorkspaceList};
 use foundation_test_support::{Person, google, new_device};
 
 fn files(device: &Device) -> usize {
@@ -92,7 +92,11 @@ async fn a_device_signed_out_from_elsewhere_finds_out_at_once_and_keeps_unsent_w
     phone.online().await;
     until("it is signed out", async || !phone.status().await.signed_in).await;
     let events = phone.events.0.lock().unwrap().clone();
-    assert!(matches!(events.last(), Some(event::Kind::Status(status)) if !status.signed_in));
+    let mut statuses = events.iter().rev().filter_map(|event| match event {
+        event::Kind::Status(status) => Some(status),
+        _ => None,
+    });
+    assert!(statuses.next().is_some_and(|status| !status.signed_in));
     phone.sign_in(&ayu).await.unwrap();
     phone.settled().await;
     assert_eq!(on_server(&app).await, [("not sent yet".into(), 1, false)]);
@@ -122,7 +126,13 @@ async fn some_answers_are_kept_for_offline_and_the_rest_say_so() {
     let phone = Device::of(&app, &ayu).await;
     phone.call::<User>("accounts/Me", MeRequest {}).await.unwrap();
     phone
-        .call::<Workspace>("workspaces/Create", CreateRequest { name: "Toko".into() })
+        .call::<Workspace>(
+            "workspaces/Create",
+            CreateRequest {
+                name: "Toko".into(),
+                id: None,
+            },
+        )
         .await
         .unwrap();
     phone
@@ -143,17 +153,19 @@ async fn some_answers_are_kept_for_offline_and_the_rest_say_so() {
         .await
         .unwrap();
     assert_eq!(list.items.len(), 2);
+    let request = InviteRequest {
+        workspace_id: list.items[1].id.clone(),
+        email: "budi@example.com".into(),
+        ..InviteRequest::default()
+    };
+    let invited = phone.call::<Invitation>("workspaces/Invite", request).await;
+    assert_eq!(invited.unwrap_err().key, "offline");
     let restore = RestoreNote { id: note.id };
-    assert_eq!(
-        phone
-            .call::<Note>("notes/Restore", restore.clone())
-            .await
-            .unwrap_err()
-            .key,
-        "offline"
-    );
-    phone.online().await;
     phone.call::<Note>("notes/Restore", restore).await.unwrap();
+    phone.shows(&["Milk"]).await;
+    phone.online().await;
+    phone.settled().await;
+    assert_eq!(on_server(&app).await, [("Milk".into(), 3, false)]);
     phone.shows(&["Milk"]).await;
 }
 

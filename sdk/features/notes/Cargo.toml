@@ -13,3 +13,5 @@ foundation-engine.workspace = true
 foundation-proto.workspace = true
 async-trait.workspace = true
 prost.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -311,6 +311,8 @@ export const Notes: GenService<{
     output: typeof NoteSchema;
   },
   /**
+   * Can be watched.
+   *
    * @generated from rpc foundation.notes.v1.Notes.Get
    */
   get: {
@@ -319,6 +321,8 @@ export const Notes: GenService<{
     output: typeof NoteListSchema;
   },
   /**
+   * Can be watched.
+   *
    * @generated from rpc foundation.notes.v1.Notes.List
    */
   list: {

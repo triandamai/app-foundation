@@ -47,41 +47,126 @@ pub struct DismissRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Done {}
-/// Sent to the app when something it may be showing has changed.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct HereRequest {}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChooseRequest {
+    #[prost(string, tag = "1")]
+    pub workspace_id: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Place {
+    /// Empty until the workspaces are known.
+    #[prost(string, tag = "1")]
+    pub workspace_id: ::prost::alloc::string::String,
+}
+/// What the SDK tells the app. The app never has to ask whether something changed.
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Event {
-    #[prost(oneof = "event::Kind", tags = "1, 2")]
+    #[prost(oneof = "event::Kind", tags = "2, 3, 4")]
     pub kind: ::core::option::Option<event::Kind>,
 }
 /// Nested message and enum types in `Event`.
 pub mod event {
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum Kind {
-        #[prost(message, tag = "1")]
-        Data(super::DataChanged),
         #[prost(message, tag = "2")]
         Status(super::SyncStatus),
+        #[prost(message, tag = "3")]
+        Command(super::CommandUpdate),
+        #[prost(message, tag = "4")]
+        Watch(super::WatchUpdate),
     }
 }
-/// Read the data again. It names workspaces when the list of workspaces changed.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct DataChanged {
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct CommandUpdate {
+    /// The id the app sent it with.
     #[prost(string, tag = "1")]
-    pub feature: ::prost::alloc::string::String,
-    #[prost(string, tag = "2")]
-    pub workspace_id: ::prost::alloc::string::String,
+    pub id: ::prost::alloc::string::String,
+    #[prost(enumeration = "CommandState", tag = "2")]
+    pub state: i32,
+    /// What the method returns, encoded. Not when it was refused.
+    #[prost(bytes = "vec", tag = "3")]
+    pub answer: ::prost::alloc::vec::Vec<u8>,
+    #[prost(message, optional, tag = "4")]
+    pub refusal: ::core::option::Option<Refusal>,
+}
+/// The answer of a read, now and after every change.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct WatchUpdate {
+    /// The id the app gave the watch.
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(bytes = "vec", tag = "2")]
+    pub answer: ::prost::alloc::vec::Vec<u8>,
+    /// Why there is no answer yet. It keeps trying.
+    #[prost(message, optional, tag = "3")]
+    pub refusal: ::core::option::Option<Refusal>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Refusal {
+    /// Such as offline. Never show it as it is.
+    #[prost(string, tag = "1")]
+    pub key: ::prost::alloc::string::String,
+    #[prost(map = "string, string", tag = "2")]
+    pub details: ::std::collections::HashMap<
+        ::prost::alloc::string::String,
+        ::prost::alloc::string::String,
+    >,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum CommandState {
+    Unspecified = 0,
+    /// Kept on this device, and sent when possible. Another update follows, maybe after a restart.
+    Saved = 1,
+    /// Nothing more will come.
+    Done = 2,
+    Refused = 3,
+}
+impl CommandState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "COMMAND_STATE_UNSPECIFIED",
+            Self::Saved => "COMMAND_STATE_SAVED",
+            Self::Done => "COMMAND_STATE_DONE",
+            Self::Refused => "COMMAND_STATE_REFUSED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "COMMAND_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "COMMAND_STATE_SAVED" => Some(Self::Saved),
+            "COMMAND_STATE_DONE" => Some(Self::Done),
+            "COMMAND_STATE_REFUSED" => Some(Self::Refused),
+            _ => None,
+        }
+    }
 }
 /// Implement this to handle the Sync service. The functions can be written as `async fn`.
 pub trait SyncHandler: Sync {
     type Context: Sync;
     type Error: From<::prost::DecodeError> + Send;
     /// The method names clients send.
-    const METHODS: &'static [&'static str] = &["Status", "Problems", "Dismiss"];
+    const METHODS: &'static [&'static str] = &[
+        "Status",
+        "Problems",
+        "Dismiss",
+        "Here",
+        "Choose",
+    ];
+    /// Can be watched.
     fn status(
         &self,
         ctx: &Self::Context,
         request: StatusRequest,
     ) -> impl Future<Output = Result<SyncStatus, Self::Error>> + Send;
+    /// Can be watched.
     fn problems(
         &self,
         ctx: &Self::Context,
@@ -93,6 +178,18 @@ pub trait SyncHandler: Sync {
         ctx: &Self::Context,
         request: DismissRequest,
     ) -> impl Future<Output = Result<Done, Self::Error>> + Send;
+    /// The workspace this person is looking at. Their own until they choose another.
+    /// Can be watched.
+    fn here(
+        &self,
+        ctx: &Self::Context,
+        request: HereRequest,
+    ) -> impl Future<Output = Result<Place, Self::Error>> + Send;
+    fn choose(
+        &self,
+        ctx: &Self::Context,
+        request: ChooseRequest,
+    ) -> impl Future<Output = Result<Place, Self::Error>> + Send;
     /// Runs one method by name. `None` means there is no such method.
     fn dispatch(
         &self,
@@ -117,6 +214,18 @@ pub trait SyncHandler: Sync {
                 "Dismiss" => {
                     let answer = self
                         .dismiss(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "Here" => {
+                    let answer = self
+                        .here(ctx, ::prost::Message::decode(payload)?)
+                        .await?;
+                    ::prost::Message::encode_to_vec(&answer)
+                }
+                "Choose" => {
+                    let answer = self
+                        .choose(ctx, ::prost::Message::decode(payload)?)
                         .await?;
                     ::prost::Message::encode_to_vec(&answer)
                 }

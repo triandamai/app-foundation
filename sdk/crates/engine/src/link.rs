@@ -77,6 +77,7 @@ async fn listen(inner: &Inner) -> Result<()> {
                 needs.every_workspace = true;
                 drop(needs);
                 inner.tell_status();
+                inner.ask_again(None);
                 inner.wake.notify_one();
             }
             Ok(Event::Incoming(Packet::Publish(message))) => {

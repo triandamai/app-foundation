@@ -640,6 +640,8 @@ export const Accounts: GenService<{
     output: typeof SessionSchema;
   },
   /**
+   * Can be watched.
+   *
    * @generated from rpc foundation.accounts.v1.Accounts.Options
    */
   options: {
@@ -690,6 +692,8 @@ export const Accounts: GenService<{
     output: typeof DoneSchema;
   },
   /**
+   * Can be watched.
+   *
    * @generated from rpc foundation.accounts.v1.Accounts.Me
    */
   me: {
@@ -706,6 +710,8 @@ export const Accounts: GenService<{
     output: typeof UserSchema;
   },
   /**
+   * Can be watched.
+   *
    * @generated from rpc foundation.accounts.v1.Accounts.ListDevices
    */
   listDevices: {

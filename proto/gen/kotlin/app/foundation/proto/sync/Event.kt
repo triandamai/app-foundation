@@ -31,29 +31,35 @@ import kotlin.Suppress
 import okio.ByteString
 
 /**
- * Sent to the app when something it may be showing has changed.
+ * What the SDK tells the app. The app never has to ask whether something changed.
  */
 public class Event(
-  @field:WireField(
-    tag = 1,
-    adapter = "app.foundation.proto.sync.DataChanged#ADAPTER",
-    declaredName = "data",
-    oneofName = "kind",
-    schemaIndex = 0,
-  )
-  public val data_: DataChanged? = null,
   @field:WireField(
     tag = 2,
     adapter = "app.foundation.proto.sync.SyncStatus#ADAPTER",
     oneofName = "kind",
-    schemaIndex = 1,
+    schemaIndex = 0,
   )
   public val status: SyncStatus? = null,
+  @field:WireField(
+    tag = 3,
+    adapter = "app.foundation.proto.sync.CommandUpdate#ADAPTER",
+    oneofName = "kind",
+    schemaIndex = 1,
+  )
+  public val command: CommandUpdate? = null,
+  @field:WireField(
+    tag = 4,
+    adapter = "app.foundation.proto.sync.WatchUpdate#ADAPTER",
+    oneofName = "kind",
+    schemaIndex = 2,
+  )
+  public val watch: WatchUpdate? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<Event, Nothing>(ADAPTER, unknownFields) {
   init {
-    require(countNonNull(data_, status) <= 1) {
-      "At most one of data_, status may be non-null"
+    require(countNonNull(status, command, watch) <= 1) {
+      "At most one of status, command, watch may be non-null"
     }
   }
 
@@ -67,8 +73,9 @@ public class Event(
     if (other === this) return true
     if (other !is Event) return false
     if (unknownFields != other.unknownFields) return false
-    if (data_ != other.data_) return false
     if (status != other.status) return false
+    if (command != other.command) return false
+    if (watch != other.watch) return false
     return true
   }
 
@@ -76,8 +83,9 @@ public class Event(
     var result = super.hashCode
     if (result == 0) {
       result = unknownFields.hashCode()
-      result = result * 37 + (data_?.hashCode() ?: 0)
       result = result * 37 + (status?.hashCode() ?: 0)
+      result = result * 37 + (command?.hashCode() ?: 0)
+      result = result * 37 + (watch?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -85,16 +93,18 @@ public class Event(
 
   override fun toString(): String {
     val result = mutableListOf<String>()
-    if (data_ != null) result += """data_=$data_"""
     if (status != null) result += """status=$status"""
+    if (command != null) result += """command=$command"""
+    if (watch != null) result += """watch=$watch"""
     return result.joinToString(prefix = "Event{", separator = ", ", postfix = "}")
   }
 
   public fun copy(
-    data_: DataChanged? = this.data_,
     status: SyncStatus? = this.status,
+    command: CommandUpdate? = this.command,
+    watch: WatchUpdate? = this.watch,
     unknownFields: ByteString = this.unknownFields,
-  ): Event = Event(data_, status, unknownFields)
+  ): Event = Event(status, command, watch, unknownFields)
 
   public companion object {
     @JvmField
@@ -108,37 +118,33 @@ public class Event(
     ) {
       override fun encodedSize(`value`: Event): Int {
         var size = value.unknownFields.size
-        size += DataChanged.ADAPTER.encodedSizeWithTag(1, value.data_)
         size += SyncStatus.ADAPTER.encodedSizeWithTag(2, value.status)
+        size += CommandUpdate.ADAPTER.encodedSizeWithTag(3, value.command)
+        size += WatchUpdate.ADAPTER.encodedSizeWithTag(4, value.watch)
         return size
       }
 
       override fun encode(writer: ProtoWriter, `value`: Event) {
-        DataChanged.ADAPTER.encodeWithTag(writer, 1, value.data_)
         SyncStatus.ADAPTER.encodeWithTag(writer, 2, value.status)
+        CommandUpdate.ADAPTER.encodeWithTag(writer, 3, value.command)
+        WatchUpdate.ADAPTER.encodeWithTag(writer, 4, value.watch)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: Event) {
         writer.writeBytes(value.unknownFields)
+        WatchUpdate.ADAPTER.encodeWithTag(writer, 4, value.watch)
+        CommandUpdate.ADAPTER.encodeWithTag(writer, 3, value.command)
         SyncStatus.ADAPTER.encodeWithTag(writer, 2, value.status)
-        DataChanged.ADAPTER.encodeWithTag(writer, 1, value.data_)
       }
 
       override fun decode(reader: ProtoReader): Event {
-        var data_: DataChanged? = null
         var status: SyncStatus? = null
+        var command: CommandUpdate? = null
+        var watch: WatchUpdate? = null
         var kind_tag: Int = 0
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
-            1 -> run {
-              if (kind_tag != 1) {
-                data_ = null
-              }
-              data_ = decodeMessageOrMerge(DataChanged.ADAPTER, reader, data_)
-              kind_tag = 1
-            }
-
             2 -> run {
               if (kind_tag != 2) {
                 status = null
@@ -147,19 +153,37 @@ public class Event(
               kind_tag = 2
             }
 
+            3 -> run {
+              if (kind_tag != 3) {
+                command = null
+              }
+              command = decodeMessageOrMerge(CommandUpdate.ADAPTER, reader, command)
+              kind_tag = 3
+            }
+
+            4 -> run {
+              if (kind_tag != 4) {
+                watch = null
+              }
+              watch = decodeMessageOrMerge(WatchUpdate.ADAPTER, reader, watch)
+              kind_tag = 4
+            }
+
             else -> reader.readUnknownField(tag)
           }
         }
         return Event(
-          data_ = if (kind_tag == 1) data_ else null,
           status = if (kind_tag == 2) status else null,
+          command = if (kind_tag == 3) command else null,
+          watch = if (kind_tag == 4) watch else null,
           unknownFields = unknownFields
         )
       }
 
       override fun redact(`value`: Event): Event = value.copy(
-        data_ = value.data_?.let(DataChanged.ADAPTER::redact),
         status = value.status?.let(SyncStatus.ADAPTER::redact),
+        command = value.command?.let(CommandUpdate.ADAPTER::redact),
+        watch = value.watch?.let(WatchUpdate.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

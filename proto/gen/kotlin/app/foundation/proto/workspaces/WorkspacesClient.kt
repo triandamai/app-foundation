@@ -2,6 +2,8 @@
 package app.foundation.proto.workspaces
 
 import app.foundation.proto.ProtoCalls
+import app.foundation.proto.Watched
+import kotlinx.coroutines.flow.Flow
 
 class WorkspacesClient(private val calls: ProtoCalls) {
     suspend fun list(): WorkspaceList =
@@ -13,14 +15,26 @@ class WorkspacesClient(private val calls: ProtoCalls) {
             decode = WorkspaceList.ADAPTER,
         )
 
+    /** The answer now, and again whenever it changes. */
+    fun watchList(): Flow<Watched<WorkspaceList>> =
+        this.calls.watch(
+            feature = "workspaces",
+            method = "List",
+            request = ListRequest(),
+            encode = ListRequest.ADAPTER,
+            decode = WorkspaceList.ADAPTER,
+        )
+
     suspend fun create(
         name: String,
+        id: String? = null,
     ): Workspace =
         this.calls.call(
             feature = "workspaces",
             method = "Create",
             request = CreateRequest(
                 name = name,
+                id = id,
             ),
             encode = CreateRequest.ADAPTER,
             decode = Workspace.ADAPTER,
@@ -45,6 +59,20 @@ class WorkspacesClient(private val calls: ProtoCalls) {
         workspaceId: String,
     ): MemberList =
         this.calls.call(
+            feature = "workspaces",
+            method = "Members",
+            request = MembersRequest(
+                workspace_id = workspaceId,
+            ),
+            encode = MembersRequest.ADAPTER,
+            decode = MemberList.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchMembers(
+        workspaceId: String,
+    ): Flow<Watched<MemberList>> =
+        this.calls.watch(
             feature = "workspaces",
             method = "Members",
             request = MembersRequest(
@@ -90,6 +118,16 @@ class WorkspacesClient(private val calls: ProtoCalls) {
 
     suspend fun myInvitations(): InvitationList =
         this.calls.call(
+            feature = "workspaces",
+            method = "MyInvitations",
+            request = MyInvitationsRequest(),
+            encode = MyInvitationsRequest.ADAPTER,
+            decode = InvitationList.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchMyInvitations(): Flow<Watched<InvitationList>> =
+        this.calls.watch(
             feature = "workspaces",
             method = "MyInvitations",
             request = MyInvitationsRequest(),

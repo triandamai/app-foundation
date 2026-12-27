@@ -37,6 +37,15 @@ public class CreateRequest(
     schemaIndex = 0,
   )
   public val name: String = "",
+  /**
+   * Made on the device, so it can be used before the server has it. The server makes one if it's missing.
+   */
+  @field:WireField(
+    tag = 2,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    schemaIndex = 1,
+  )
+  public val id: String? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : Message<CreateRequest, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -50,6 +59,7 @@ public class CreateRequest(
     if (other !is CreateRequest) return false
     if (unknownFields != other.unknownFields) return false
     if (name != other.name) return false
+    if (id != other.id) return false
     return true
   }
 
@@ -58,6 +68,7 @@ public class CreateRequest(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + name.hashCode()
+      result = result * 37 + (id?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -66,10 +77,15 @@ public class CreateRequest(
   override fun toString(): String {
     val result = mutableListOf<String>()
     result += """name=${sanitize(name)}"""
+    if (id != null) result += """id=${sanitize(id)}"""
     return result.joinToString(prefix = "CreateRequest{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(name: String = this.name, unknownFields: ByteString = this.unknownFields): CreateRequest = CreateRequest(name, unknownFields)
+  public fun copy(
+    name: String = this.name,
+    id: String? = this.id,
+    unknownFields: ByteString = this.unknownFields,
+  ): CreateRequest = CreateRequest(name, id, unknownFields)
 
   public companion object {
     @JvmField
@@ -86,6 +102,7 @@ public class CreateRequest(
         if (value.name != "") {
           size += ProtoAdapter.STRING.encodedSizeWithTag(1, value.name)
         }
+        size += ProtoAdapter.STRING.encodedSizeWithTag(2, value.id)
         return size
       }
 
@@ -93,11 +110,13 @@ public class CreateRequest(
         if (value.name != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.name)
         }
+        ProtoAdapter.STRING.encodeWithTag(writer, 2, value.id)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: CreateRequest) {
         writer.writeBytes(value.unknownFields)
+        ProtoAdapter.STRING.encodeWithTag(writer, 2, value.id)
         if (value.name != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.name)
         }
@@ -105,14 +124,17 @@ public class CreateRequest(
 
       override fun decode(reader: ProtoReader): CreateRequest {
         var name: String = ""
+        var id: String? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> name = ProtoAdapter.STRING.decode(reader)
+            2 -> id = ProtoAdapter.STRING.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return CreateRequest(
           name = name,
+          id = id,
           unknownFields = unknownFields
         )
       }

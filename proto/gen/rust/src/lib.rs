@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod common;
+pub mod note_drafts;
 pub mod notes;
 pub mod realtime;
 pub mod sync;

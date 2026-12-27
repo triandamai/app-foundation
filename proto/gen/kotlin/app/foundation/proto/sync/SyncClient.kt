@@ -2,6 +2,8 @@
 package app.foundation.proto.sync
 
 import app.foundation.proto.ProtoCalls
+import app.foundation.proto.Watched
+import kotlinx.coroutines.flow.Flow
 
 class SyncClient(private val calls: ProtoCalls) {
     suspend fun status(): SyncStatus =
@@ -13,8 +15,28 @@ class SyncClient(private val calls: ProtoCalls) {
             decode = SyncStatus.ADAPTER,
         )
 
+    /** The answer now, and again whenever it changes. */
+    fun watchStatus(): Flow<Watched<SyncStatus>> =
+        this.calls.watch(
+            feature = "sync",
+            method = "Status",
+            request = StatusRequest(),
+            encode = StatusRequest.ADAPTER,
+            decode = SyncStatus.ADAPTER,
+        )
+
     suspend fun problems(): ProblemList =
         this.calls.call(
+            feature = "sync",
+            method = "Problems",
+            request = ProblemsRequest(),
+            encode = ProblemsRequest.ADAPTER,
+            decode = ProblemList.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchProblems(): Flow<Watched<ProblemList>> =
+        this.calls.watch(
             feature = "sync",
             method = "Problems",
             request = ProblemsRequest(),
@@ -33,5 +55,37 @@ class SyncClient(private val calls: ProtoCalls) {
             ),
             encode = DismissRequest.ADAPTER,
             decode = Done.ADAPTER,
+        )
+
+    suspend fun here(): Place =
+        this.calls.call(
+            feature = "sync",
+            method = "Here",
+            request = HereRequest(),
+            encode = HereRequest.ADAPTER,
+            decode = Place.ADAPTER,
+        )
+
+    /** The answer now, and again whenever it changes. */
+    fun watchHere(): Flow<Watched<Place>> =
+        this.calls.watch(
+            feature = "sync",
+            method = "Here",
+            request = HereRequest(),
+            encode = HereRequest.ADAPTER,
+            decode = Place.ADAPTER,
+        )
+
+    suspend fun choose(
+        workspaceId: String,
+    ): Place =
+        this.calls.call(
+            feature = "sync",
+            method = "Choose",
+            request = ChooseRequest(
+                workspace_id = workspaceId,
+            ),
+            encode = ChooseRequest.ADAPTER,
+            decode = Place.ADAPTER,
         )
 }

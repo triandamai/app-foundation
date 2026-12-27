@@ -1,10 +1,10 @@
-//! The SDK as Kotlin sees it: one function to call, and one listener for changes.
+//! The SDK as Kotlin sees it: commands go in, and everything comes back as events.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use foundation_client_notes::Notes;
-use foundation_engine::{Engine, Feature, Listener, Options, SdkError};
+use foundation_client_notes::{NoteDrafts, Notes};
+use foundation_engine::{Engine, Feature, Listener, Options, SdkError, Service};
 use tokio::runtime::{Builder, Runtime};
 
 uniffi::setup_scaffolding!();
@@ -12,6 +12,11 @@ uniffi::setup_scaffolding!();
 /// Every feature the device has. The others go to the server.
 pub fn features() -> Vec<Box<dyn Feature>> {
     vec![Box::new(Notes)]
+}
+
+/// What is only on the device.
+pub fn services() -> Vec<Arc<dyn Service>> {
+    vec![Arc::new(NoteDrafts::default())]
 }
 
 /// Where the platform keeps secrets, such as the Keychain. It may take a moment, but not long.
@@ -22,7 +27,8 @@ pub trait SecretStore: Send + Sync {
     fn remove(&self, key: String);
 }
 
-/// Gets an encoded `foundation.sync.v1.Event`, on one of the SDK's threads.
+/// Gets an encoded `foundation.sync.v1.Event`, on one of the SDK's threads. Hand it on, and don't
+/// call the SDK from here.
 #[uniffi::export(callback_interface)]
 pub trait EventListener: Send + Sync {
     fn on_event(&self, event: Vec<u8>);
@@ -72,7 +78,7 @@ impl Listener for Events {
 
 #[derive(uniffi::Object)]
 pub struct Sdk {
-    engine: Arc<Engine>,
+    engine: Engine,
     runtime: Option<Runtime>,
 }
 
@@ -100,24 +106,30 @@ impl Sdk {
             Engine::start(
                 options,
                 features(),
+                services(),
                 Box::new(Secrets(secrets)),
                 Box::new(Events(listener)),
             )?
         };
         Ok(Arc::new(Self {
-            engine: Arc::new(engine),
+            engine,
             runtime: Some(runtime),
         }))
     }
 
-    /// Runs `feature/method` with an encoded request, and gives the encoded answer.
-    pub async fn call(&self, feature: String, method: String, payload: Vec<u8>) -> Result<Vec<u8>, SdkFailure> {
-        let Some(runtime) = &self.runtime else {
-            return Err(SdkError::new("internal").into());
-        };
-        let engine = self.engine.clone();
-        let work = runtime.spawn(async move { engine.call(&feature, &method, payload).await });
-        Ok(work.await.map_err(|_| SdkError::new("internal"))??)
+    /// Runs `feature/method` with an encoded request, and returns at once. `id` is a new UUID. What
+    /// becomes of the command is told in events with that id.
+    pub fn send(&self, id: String, feature: String, method: String, payload: Vec<u8>) {
+        self.engine.send(id, &feature, &method, payload);
+    }
+
+    /// Tells the answer to a read in events with this id, now and whenever it changes.
+    pub fn watch(&self, id: String, feature: String, method: String, payload: Vec<u8>) {
+        self.engine.watch(id, &feature, &method, payload);
+    }
+
+    pub fn unwatch(&self, id: String) {
+        self.engine.unwatch(&id);
     }
 
     /// Tell it when the app goes to the background and comes back.

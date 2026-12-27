@@ -44,6 +44,8 @@ message WorkspaceList {
 
 message CreateRequest {
   string name = 1;
+  // Made on the device, so it can be used before the server has it. The server makes one if it's missing.
+  optional string id = 2;
 }
 
 message RenameRequest {
@@ -102,14 +104,17 @@ message LeaveRequest {
 message Done {}
 
 service Workspaces {
+  // Can be watched.
   rpc List(ListRequest) returns (WorkspaceList);
   rpc Create(CreateRequest) returns (Workspace);
   rpc Rename(RenameRequest) returns (Workspace);
+  // Can be watched.
   rpc Members(MembersRequest) returns (MemberList);
   // Inviting an address again sends a new email and starts the seven days over.
   rpc Invite(InviteRequest) returns (Invitation);
   rpc CancelInvitation(CancelInvitationRequest) returns (Done);
   // The invitations for the signed-in person's own address.
+  // Can be watched.
   rpc MyInvitations(MyInvitationsRequest) returns (InvitationList);
   rpc AcceptInvitation(AcceptInvitationRequest) returns (Workspace);
   rpc ChangeRole(ChangeRoleRequest) returns (Done);

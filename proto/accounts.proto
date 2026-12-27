@@ -144,6 +144,7 @@ service Accounts {
   rpc SignInWithCode(SignInWithCodeRequest) returns (Session);
   rpc SignInWithPassword(SignInWithPasswordRequest) returns (Session);
   rpc ResetPassword(ResetPasswordRequest) returns (Session);
+  // Can be watched.
   rpc Options(OptionsRequest) returns (SignInOptions);
   // Signing in with Google, in three steps: Google's page, who it was, and a session for the device.
   rpc StartGoogle(StartGoogleRequest) returns (GooglePage);
@@ -151,8 +152,10 @@ service Accounts {
   rpc SignInWithGoogle(SignInWithGoogleRequest) returns (Session);
   rpc Refresh(RefreshRequest) returns (Session);
   rpc SignOut(SignOutRequest) returns (Done);
+  // Can be watched.
   rpc Me(MeRequest) returns (User);
   rpc UpdateMe(UpdateMeRequest) returns (User);
+  // Can be watched.
   rpc ListDevices(ListDevicesRequest) returns (DeviceList);
   rpc SignOutDevice(SignOutDeviceRequest) returns (Done);
 }

@@ -122,11 +122,13 @@ pub trait NotesHandler: Sync {
         ctx: &Self::Context,
         request: RestoreNote,
     ) -> impl Future<Output = Result<Note, Self::Error>> + Send;
+    /// Can be watched.
     fn get(
         &self,
         ctx: &Self::Context,
         request: GetNotes,
     ) -> impl Future<Output = Result<NoteList, Self::Error>> + Send;
+    /// Can be watched.
     fn list(
         &self,
         ctx: &Self::Context,

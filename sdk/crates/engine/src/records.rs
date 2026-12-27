@@ -60,9 +60,17 @@ impl<'a, S: Stored> Records<'a, S> {
             }
             let (id, workspace) = (S::id(&record), S::workspace_id(&record));
             store::set_local(tx, S::FEATURE, id, workspace, Some(&record.encode_to_vec()))?;
-            store::queue(tx, S::FEATURE, method, workspace, id, &request.encode_to_vec())
+            store::queue(
+                tx,
+                self.ctx.command_id,
+                S::FEATURE,
+                method,
+                workspace,
+                id,
+                &request.encode_to_vec(),
+            )
         })?;
-        self.ctx.inner.wrote(S::FEATURE, S::workspace_id(&record));
+        self.ctx.inner.wrote(S::FEATURE);
         Ok(record)
     }
 
@@ -86,31 +94,93 @@ impl<'a, S: Stored> Records<'a, S> {
             edit(&mut record);
             store::set_local(tx, S::FEATURE, id, &row.workspace_id, Some(&record.encode_to_vec()))?;
             let payload = request(row.version).encode_to_vec();
-            store::queue(tx, S::FEATURE, method, &row.workspace_id, id, &payload)?;
+            store::queue(
+                tx,
+                self.ctx.command_id,
+                S::FEATURE,
+                method,
+                &row.workspace_id,
+                id,
+                &payload,
+            )?;
             Ok(record)
         })?;
-        self.ctx.inner.wrote(S::FEATURE, S::workspace_id(&record));
+        self.ctx.inner.wrote(S::FEATURE);
         Ok(record)
     }
 
     /// Deleting twice is fine. Gives the version the device knew.
     pub fn delete(&self, id: &str, method: &str, request: &impl Message) -> Result<i64> {
-        let (workspace_id, version) = self.ctx.store.write(|tx| {
+        let (dropped, version) = self.ctx.store.write(|tx| {
             let row = store::find(tx, S::FEATURE, id)?.ok_or_else(|| SdkError::new("not_found"))?;
-            if row.local.is_none() {
-                return Ok((row.workspace_id, row.version));
-            }
+            let Some(local) = &row.local else {
+                return Ok((vec![], row.version));
+            };
             // Edits that were never sent don't matter any more.
-            store::drop_unattempted(tx, S::FEATURE, id)?;
+            let dropped = store::prepare_deletion(tx, S::FEATURE, id, &row.workspace_id, local)?;
             if row.version == 0 && !store::was_attempted(tx, S::FEATURE, id)? {
                 store::forget(tx, S::FEATURE, id)?;
             } else {
                 store::set_local(tx, S::FEATURE, id, &row.workspace_id, None)?;
-                store::queue(tx, S::FEATURE, method, &row.workspace_id, id, &request.encode_to_vec())?;
+                store::queue(
+                    tx,
+                    self.ctx.command_id,
+                    S::FEATURE,
+                    method,
+                    &row.workspace_id,
+                    id,
+                    &request.encode_to_vec(),
+                )?;
             }
-            Ok((row.workspace_id, row.version))
+            Ok((dropped, row.version))
         })?;
-        self.ctx.inner.wrote(S::FEATURE, &workspace_id);
+        self.ctx.inner.unnecessary(dropped);
+        self.ctx.inner.wrote(S::FEATURE);
         Ok(version)
+    }
+
+    /// Undoes a deletion made on this device in the last 30 days. `None` if there was none.
+    pub fn restore(&self, id: &str, method: &str, request: &impl Message) -> Result<Option<S::Record>> {
+        let undone = self.ctx.store.write(|tx| {
+            // The deletion itself, if it was never tried.
+            let before = store::waiting(tx)?;
+            if store::find(tx, S::FEATURE, id)?.is_some_and(|row| row.local.is_some()) {
+                // Someone else was faster.
+                store::forget_deletion(tx, S::FEATURE, id)?;
+            }
+            let payload = request.encode_to_vec();
+            store::undo_deletion(tx, S::FEATURE, id, self.ctx.command_id, (method, &payload))?;
+            let after = store::waiting(tx)?;
+            Ok(before.into_iter().filter(|id| !after.contains(id)).collect())
+        })?;
+        self.ctx.inner.unnecessary(undone);
+        self.ctx.inner.wrote(S::FEATURE);
+        self.find(id)
+    }
+
+    /// Whether the record was here, and isn't any more.
+    pub fn was_deleted(&self, id: &str) -> Result<bool> {
+        self.ctx.store.read(|db| {
+            let gone = store::find(db, S::FEATURE, id)?.is_some_and(|row| row.local.is_none());
+            Ok(gone || (store::deleted(db, S::FEATURE, id)?.is_some() && store::find(db, S::FEATURE, id)?.is_none()))
+        })
+    }
+
+    /// Whether someone else changed the record after this version.
+    pub fn changed_since(&self, id: &str, version: i64) -> Result<bool> {
+        self.ctx.store.read(|db| {
+            let newer = store::find(db, S::FEATURE, id)?.is_some_and(|row| version < row.foreign_version);
+            Ok(newer && !store::has_unsent(db, S::FEATURE, id)?)
+        })
+    }
+
+    /// For text that can't be saved where it belongs. The person finds it among the problems.
+    pub fn keep_as_problem(&self, record: &S::Record, key: &str) -> Result<()> {
+        let (id, workspace) = (S::id(record), S::workspace_id(record));
+        self.ctx
+            .store
+            .write(|tx| store::add_problem(tx, S::FEATURE, workspace, id, key, &record.encode_to_vec()))?;
+        self.ctx.inner.tell_status();
+        Ok(())
     }
 }

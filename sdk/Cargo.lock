@@ -792,6 +792,8 @@ dependencies = [
  "foundation-engine",
  "foundation-proto",
  "prost",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

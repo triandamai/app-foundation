@@ -8,6 +8,7 @@ kotlin {
         kotlin.srcDir("../../../proto/gen/kotlin")
         dependencies {
             api(libs.wire.runtime)
+            api(libs.coroutines.core)
         }
     }
 }

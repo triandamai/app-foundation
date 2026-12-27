@@ -11,6 +11,7 @@ use foundation_proto::workspaces::{ListRequest, WorkspaceList};
 use prost::Message;
 use uuid::Uuid;
 
+use crate::account::{self, LIST};
 use crate::engine::{Inner, Needs, lock};
 use crate::feature::Feature;
 use crate::store::{self, Store};
@@ -39,7 +40,9 @@ pub(crate) async fn run(inner: Arc<Inner>, store: Arc<Store>) {
                     LONGEST_PAUSE
                 };
                 if tokio::time::timeout(look_again, inner.wake.notified()).await.is_err() {
-                    lock(&inner.needs).every_workspace = true;
+                    let mut needs = lock(&inner.needs);
+                    needs.workspaces = true;
+                    needs.every_workspace = true;
                 }
             }
             Err(error) if error.key == "signed_out" => return inner.signed_out(),
@@ -72,29 +75,40 @@ async fn push(inner: &Inner, store: &Store) -> Result<()> {
     while let Some(command) = store.write(store::take_next)? {
         let feature = inner.features.get(command.feature.as_str());
         // An older version of the app can't have queued something newer, but don't get stuck on it.
-        let Some(feature) = feature else {
-            store.write(|tx| store::refuse(tx, &command, "not_found"))?;
+        if feature.is_none() && !account::queues(&command.feature, &command.method) {
+            let gone = store.write(|tx| store::refuse(tx, &command, "not_found"))?;
+            inner.refused(gone, &SdkError::new("not_found"));
             continue;
-        };
+        }
         let path = format!("{}/{}", command.feature, command.method);
         let id = Uuid::parse_str(&command.command_id).map_err(|_| SdkError::new("storage"))?;
         let answer = inner.server.call(&path, id, command.payload.clone()).await;
         match answer {
             Ok(answer) => {
-                let answer = feature.read_answer(&command.method, &answer)?;
-                store.write(|tx| store::accept(tx, &command, answer, feature.as_ref()))?;
+                match feature {
+                    Some(feature) => {
+                        let read = feature.read_answer(&command.method, &answer)?;
+                        store.write(|tx| store::accept(tx, &command, read, feature.as_ref()))?;
+                    }
+                    None => {
+                        store.write(|tx| account::accept(tx, &command, &answer))?;
+                        inner.ask_again(Some(&command.feature));
+                    }
+                }
+                inner.done(&command.command_id, answer);
             }
             Err(error) if error.key == "signed_out" => return Err(error),
             Err(error) if error.is_temporary() && (error.key != "internal" || command.attempts < MOST_ATTEMPTS) => {
                 return Err(error);
             }
             Err(error) => {
-                store.write(|tx| store::refuse(tx, &command, &error.key))?;
+                let gone = store.write(|tx| store::refuse(tx, &command, &error.key))?;
+                inner.refused(gone, &error);
                 // The server's copy is newer than ours.
                 lock(&inner.needs).some.insert(command.workspace_id.clone());
             }
         }
-        inner.tell_data(&command.feature, &command.workspace_id);
+        inner.changed(&command.feature);
         inner.tell_status();
     }
     Ok(())
@@ -106,21 +120,19 @@ async fn call<Answer: Message + Default>(inner: &Inner, path: &str, request: &im
 }
 
 async fn pull(inner: &Inner, store: &Store, needs: &Needs) -> Result<()> {
-    const LIST: &str = "workspaces/List";
     let kept = store.read(|db| store::answer(db, LIST))?;
     let list = if needs.workspaces || kept.is_none() {
         let list: WorkspaceList = call(inner, LIST, &ListRequest {}).await?;
-        let ids: Vec<String> = list.items.iter().map(|workspace| workspace.id.clone()).collect();
         let bytes = list.encode_to_vec();
-        let gone = store.write(|tx| {
-            store::set_answer(tx, LIST, &bytes)?;
-            store::keep_workspaces(tx, &ids)
-        })?;
+        let (gone, dropped) = store.write(|tx| account::take_list(tx, &list))?;
+        inner.refused(dropped, &SdkError::new("not_found"));
         if !gone.is_empty() {
             store.scrub()?;
+            inner.features.keys().for_each(|feature| inner.changed(feature));
+            inner.ask_again(Some("workspaces"));
         }
         if kept.as_ref() != Some(&bytes) {
-            inner.tell_data("workspaces", "");
+            inner.changed("workspaces");
         }
         list
     } else {
@@ -214,9 +226,7 @@ async fn apply(inner: &Inner, store: &Store, workspace_id: &str, items: Vec<Chan
         .map(|(name, _)| *name)
         .chain(deleted.iter().map(|(name, _)| *name))
         .collect();
-    changed
-        .into_iter()
-        .for_each(|feature| inner.tell_data(feature, workspace_id));
+    changed.into_iter().for_each(|feature| inner.changed(feature));
     Ok(())
 }
 
@@ -236,10 +246,7 @@ async fn reload(inner: &Inner, store: &Store, workspace_id: &str, seq: i64) -> R
         }
         store::set_place(tx, workspace_id, seq)
     })?;
-    inner
-        .features
-        .keys()
-        .for_each(|feature| inner.tell_data(feature, workspace_id));
+    inner.features.keys().for_each(|feature| inner.changed(feature));
     Ok(())
 }
 
