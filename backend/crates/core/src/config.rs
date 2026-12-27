@@ -1,0 +1,170 @@
+//! Settings, read once at start-up. Everything that is missing or wrong is reported together.
+
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Environment {
+    Development,
+    Production,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtpSecurity {
+    /// Starts plain and switches to TLS, usually on port 587.
+    StartTls,
+    /// TLS from the first byte, usually on port 465.
+    Tls,
+    /// For a local test mailbox only.
+    None,
+}
+
+#[derive(Clone)]
+pub struct Smtp {
+    pub host: String,
+    pub port: u16,
+    pub security: SmtpSecurity,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub from: String,
+}
+
+#[derive(Clone)]
+pub struct Config {
+    pub environment: Environment,
+    pub port: u16,
+    pub database_url: String,
+    pub redis_url: String,
+    pub token_secret: String,
+    pub smtp: Option<Smtp>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("Fix these settings and start again:\n  {}", .0.join("\n  "))]
+pub struct ConfigError(Vec<String>);
+
+const SHORTEST_SECRET: usize = 32;
+
+impl Config {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    pub fn from_lookup(find: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let mut settings = Settings {
+            find: &find,
+            problems: Vec::new(),
+        };
+        let environment = settings.choice(
+            "ENVIRONMENT",
+            Environment::Production,
+            &[
+                ("development", Environment::Development),
+                ("production", Environment::Production),
+            ],
+        );
+        let port = settings.port("PORT", 8080);
+        let database_url = settings.required("DATABASE_URL");
+        let redis_url = settings.required("REDIS_URL");
+        let token_secret = settings.required("TOKEN_SECRET");
+        if !token_secret.is_empty() && token_secret.len() < SHORTEST_SECRET {
+            settings
+                .problems
+                .push(format!("TOKEN_SECRET needs at least {SHORTEST_SECRET} characters"));
+        }
+        let smtp = settings.smtp(environment);
+        if !settings.problems.is_empty() {
+            return Err(ConfigError(settings.problems));
+        }
+        Ok(Self {
+            environment,
+            port,
+            database_url,
+            redis_url,
+            token_secret,
+            smtp,
+        })
+    }
+}
+
+/// Written by hand so that secrets can't reach a log by accident.
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("environment", &self.environment)
+            .field("port", &self.port)
+            .field("smtp_host", &self.smtp.as_ref().map(|smtp| &smtp.host))
+            .finish_non_exhaustive()
+    }
+}
+
+struct Settings<'a> {
+    find: &'a dyn Fn(&str) -> Option<String>,
+    problems: Vec<String>,
+}
+
+impl Settings<'_> {
+    fn optional(&self, name: &str) -> Option<String> {
+        (self.find)(name)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }
+
+    fn required(&mut self, name: &str) -> String {
+        self.optional(name).unwrap_or_else(|| {
+            self.problems.push(format!("{name} is missing"));
+            String::new()
+        })
+    }
+
+    fn port(&mut self, name: &str, default: u16) -> u16 {
+        let Some(value) = self.optional(name) else {
+            return default;
+        };
+        value.parse().unwrap_or_else(|_| {
+            self.problems.push(format!("{name} must be a port number"));
+            default
+        })
+    }
+
+    fn choice<T: Copy>(&mut self, name: &str, default: T, options: &[(&str, T)]) -> T {
+        let Some(value) = self.optional(name) else {
+            return default;
+        };
+        if let Some((_, option)) = options.iter().find(|(label, _)| value.eq_ignore_ascii_case(label)) {
+            return *option;
+        }
+        let labels: Vec<_> = options.iter().map(|(label, _)| *label).collect();
+        self.problems
+            .push(format!("{name} must be one of: {}", labels.join(", ")));
+        default
+    }
+
+    fn smtp(&mut self, environment: Environment) -> Option<Smtp> {
+        let security = self.choice(
+            "SMTP_SECURITY",
+            SmtpSecurity::StartTls,
+            &[
+                ("starttls", SmtpSecurity::StartTls),
+                ("tls", SmtpSecurity::Tls),
+                ("none", SmtpSecurity::None),
+            ],
+        );
+        let usual_port = match security {
+            SmtpSecurity::StartTls => 587,
+            SmtpSecurity::Tls => 465,
+            SmtpSecurity::None => 25,
+        };
+        let port = self.port("SMTP_PORT", usual_port);
+        if environment == Environment::Development && self.optional("SMTP_HOST").is_none() {
+            return None;
+        }
+        Some(Smtp {
+            host: self.required("SMTP_HOST"),
+            port,
+            security,
+            username: self.optional("SMTP_USERNAME"),
+            password: self.optional("SMTP_PASSWORD"),
+            from: self.required("MAIL_FROM"),
+        })
+    }
+}
