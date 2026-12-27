@@ -142,7 +142,7 @@ async fn user_of(tx: &mut PgConnection, identity: Identity) -> Result<Uuid, AppE
     .await?;
     let user_id = match added {
         Some(user_id) => {
-            create_workspace(&mut *tx, user_id, &name, true).await?;
+            create_workspace(&mut *tx, Uuid::now_v7(), user_id, &name, true).await?;
             user_id
         }
         None => user_with(&mut *tx, &email).await?,
@@ -211,7 +211,7 @@ impl AccountsHandler for Accounts {
         .fetch_optional(&mut *tx)
         .await?;
         let user_id = user_id.ok_or(AppError::Conflict("account_exists"))?;
-        create_workspace(&mut tx, user_id, &name, true).await?;
+        create_workspace(&mut tx, Uuid::now_v7(), user_id, &name, true).await?;
         let session = self.start(&mut tx, user_id, &device).await?;
         self.codes.use_up(code).await?;
         tx.commit().await?;

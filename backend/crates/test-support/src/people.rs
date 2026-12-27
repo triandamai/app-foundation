@@ -133,7 +133,10 @@ impl TestApp {
 impl TestApp {
     /// A workspace of `owner` with `member` in it. Gives its id.
     pub async fn shared_workspace(&self, owner: &Person, member: &Person) -> String {
-        let create = CreateRequest { name: "Toko".into() };
+        let create = CreateRequest {
+            name: "Toko".into(),
+            id: None,
+        };
         let workspace: Workspace = self
             .call("workspaces/Create", Some(&owner.access_token), &create)
             .await

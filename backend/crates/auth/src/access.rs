@@ -36,11 +36,11 @@ pub async fn require_member(
 
 pub async fn create_workspace(
     tx: &mut PgConnection,
+    id: Uuid,
     owner: Uuid,
     name: &str,
     personal: bool,
-) -> Result<Uuid, AppError> {
-    let id = Uuid::now_v7();
+) -> Result<(), AppError> {
     sqlx::query("INSERT INTO workspaces (id, name, personal) VALUES ($1, $2, $3)")
         .bind(id)
         .bind(name)
@@ -52,5 +52,5 @@ pub async fn create_workspace(
         .bind(owner)
         .execute(tx)
         .await?;
-    Ok(id)
+    Ok(())
 }
