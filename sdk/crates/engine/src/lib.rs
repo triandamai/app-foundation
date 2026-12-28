@@ -8,6 +8,8 @@
 mod account;
 mod bytes;
 pub mod checks;
+#[cfg(feature = "devtools")]
+mod devtools;
 mod engine;
 mod error;
 mod feature;

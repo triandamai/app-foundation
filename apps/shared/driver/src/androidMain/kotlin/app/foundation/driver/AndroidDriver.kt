@@ -60,5 +60,14 @@ private class SharedPreferences(context: Context) : Preferences {
 
     override fun read(key: String): String? = stored.getString(key, null)
 
-    override fun write(key: String, value: String?) = stored.edit().putString(key, value).apply()
+    override fun write(key: String, value: String?) {
+        if (value == null) stored.edit().remove(key).apply() else stored.edit().putString(key, value).apply()
+    }
+
+    override fun all(): Map<String, String> =
+        stored.all.entries.mapNotNull { (k, v) -> v?.let { k to it.toString() } }.toMap()
+
+    override fun clear() {
+        stored.edit().clear().apply()
+    }
 }

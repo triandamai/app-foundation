@@ -39,6 +39,8 @@ pub struct Server {
     session: Mutex<Option<Session>>,
     /// One refresh at a time.
     refreshing: tokio::sync::Mutex<()>,
+    #[cfg(feature = "devtools")]
+    devtools: Arc<crate::devtools::DevTools>,
 }
 
 fn to_text(session: &Session) -> String {
@@ -60,7 +62,11 @@ impl Server {
         self.host.as_deref()
     }
 
-    pub fn new(url: &str, secrets: Box<dyn SecretStore>) -> Result<Self> {
+    pub fn new(
+        url: &str,
+        secrets: Box<dyn SecretStore>,
+        #[cfg(feature = "devtools")] devtools: Arc<crate::devtools::DevTools>,
+    ) -> Result<Self> {
         let http = Client::builder()
             .tls_backend_preconfigured((*tls()).clone())
             .connect_timeout(Duration::from_secs(10))
@@ -78,6 +84,8 @@ impl Server {
             secrets,
             session: Mutex::new(session),
             refreshing: tokio::sync::Mutex::default(),
+            #[cfg(feature = "devtools")]
+            devtools,
         })
     }
 
@@ -134,8 +142,25 @@ impl Server {
     }
 
     pub async fn send(&self, path: &str, command_id: Uuid, payload: Vec<u8>, token: Option<&str>) -> Result<Vec<u8>> {
-        let mut request = self.http.post(format!("{}/api/{path}", self.url)).body(payload);
-        request = request.header("x-command-id", command_id.to_string());
+        let full_url = format!("{}/api/{path}", self.url);
+        let command_text = command_id.to_string();
+        #[cfg(feature = "devtools")]
+        let log_id = {
+            let mut headers = vec![
+                crate::devtools::HeaderEntry::new("x-command-id", &command_text),
+                crate::devtools::HeaderEntry::new("content-type", "application/x-protobuf"),
+            ];
+            if let Some(token) = token {
+                headers.push(crate::devtools::HeaderEntry::new(
+                    "authorization",
+                    format!("Bearer {token}"),
+                ));
+            }
+            self.devtools
+                .start_http("POST", &full_url, path, &command_text, headers, &payload, true)
+        };
+        let mut request = self.http.post(full_url).body(payload);
+        request = request.header("x-command-id", command_text);
         if let Some(token) = token {
             request = request.bearer_auth(token);
         }
@@ -143,18 +168,76 @@ impl Server {
             tracing::info!(error = %error.without_url(), "the server can't be reached");
             SdkError::offline()
         };
-        let response = request.send().await.map_err(offline)?;
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                let error = error.without_url();
+                #[cfg(feature = "devtools")]
+                self.devtools
+                    .finish_http(log_id, 0, Vec::new(), &[], false, Some(&error.to_string()));
+                return Err(offline(error));
+            }
+        };
         let status = response.status();
+        #[cfg(feature = "devtools")]
+        let resp_headers: Vec<crate::devtools::HeaderEntry> = response
+            .headers()
+            .iter()
+            .map(|(k, v)| crate::devtools::HeaderEntry::new(k.as_str(), v.to_str().unwrap_or("<binary>")))
+            .collect();
         // Anything else comes from something in between, such as a hotel's sign-in page.
         let ours = response
             .headers()
             .get(header::CONTENT_TYPE)
             .is_some_and(|kind| kind == "application/x-protobuf");
-        let body = response.bytes().await.map_err(offline)?;
+        let body = match response.bytes().await {
+            Ok(body) => body,
+            Err(error) => {
+                let error = error.without_url();
+                #[cfg(feature = "devtools")]
+                self.devtools.finish_http(
+                    log_id,
+                    i32::from(status.as_u16()),
+                    resp_headers,
+                    &[],
+                    false,
+                    Some(&error.to_string()),
+                );
+                return Err(offline(error));
+            }
+        };
         match (ours, status.is_success()) {
-            (true, true) => Ok(body.to_vec()),
-            (true, false) => Err(ErrorBody::decode(body)?.into()),
-            (false, _) => Err(SdkError::offline()),
+            (true, true) => {
+                #[cfg(feature = "devtools")]
+                self.devtools
+                    .finish_http(log_id, i32::from(status.as_u16()), resp_headers, &body, true, None);
+                Ok(body.to_vec())
+            }
+            (true, false) => {
+                let err_body = ErrorBody::decode(body.as_ref())?;
+                #[cfg(feature = "devtools")]
+                self.devtools.finish_http(
+                    log_id,
+                    i32::from(status.as_u16()),
+                    resp_headers,
+                    &body,
+                    true,
+                    Some(&err_body.key),
+                );
+                Err(err_body.into())
+            }
+            (false, _) => {
+                #[cfg(feature = "devtools")]
+                self.devtools.finish_http(
+                    log_id,
+                    i32::from(status.as_u16()),
+                    resp_headers,
+                    &body,
+                    false,
+                    Some("offline"),
+                );
+                Err(SdkError::offline())
+            }
         }
     }
 }

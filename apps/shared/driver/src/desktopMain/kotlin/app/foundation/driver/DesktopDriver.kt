@@ -90,6 +90,20 @@ internal class FilePreferences(private val file: File) : Preferences {
     @Synchronized
     override fun write(key: String, value: String?) {
         if (value == null) stored.remove(key) else stored.setProperty(key, value)
+        persist()
+    }
+
+    @Synchronized
+    override fun all(): Map<String, String> =
+        stored.stringPropertyNames().associateWith { stored.getProperty(it) }
+
+    @Synchronized
+    override fun clear() {
+        stored.clear()
+        persist()
+    }
+
+    private fun persist() {
         val bytes = java.io.ByteArrayOutputStream().also { stored.store(it, null) }.toByteArray()
         writeSafely(file, bytes)
     }
