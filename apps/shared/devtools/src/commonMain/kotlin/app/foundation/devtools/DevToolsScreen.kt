@@ -485,7 +485,7 @@ private fun LocalDbTab(state: DevToolsUiState, actions: DevToolsActions) {
                     value = state.sqlInput,
                     onChange = actions::setSqlInput,
                     hint = stringResource(Res.string.db_sql_hint),
-                    lines = 2..5,
+                    onDone = actions::runSql,
                 )
                 UiActions {
                     UiButton(
