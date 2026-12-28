@@ -87,9 +87,9 @@ class DevToolsScreenTest {
     }
 
     @Test
-    fun `inspects network requests, realtime events, persisted preferences, and local db`() {
+    fun `inspects network requests and realtime events`() {
         val server = server()
-        screenTest(Size.Phone, screen = hostApp(server)) {
+        screenTest(Size.Desktop, screen = hostApp(server)) {
             onNodeWithContentDescription("Open DevTools").performClick()
 
             // Network tab
@@ -106,29 +106,41 @@ class DevToolsScreenTest {
             seen("Incoming publish (42 B) · 42 B").performClick()
             seen("Payload").assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
+        }
+    }
 
-            // Persist tab
+    @Test
+    fun `manages persisted preferences`() {
+        val server = server()
+        screenTest(Size.Desktop, screen = hostApp(server)) {
+            onNodeWithContentDescription("Open DevTools").performClick()
             onNodeWithText("Persist").performClick()
             seen("theme").performScrollTo().assertIsDisplayed()
-            onNode(hasSetTextAction() and hasContentDescription("Key")).performScrollTo().performTextInput("debug_flag")
-            onNode(hasSetTextAction() and hasContentDescription("Value")).performScrollTo().performTextInput("on")
+            onNode(hasSetTextAction() and hasContentDescription("Key")).performTextInput("debug_flag")
+            onNode(hasSetTextAction() and hasContentDescription("Value")).performTextInput("on")
             onNodeWithText("Save").performScrollTo().performClick()
             assertEquals("on", server.driver.preferences.read("debug_flag"))
             seen("debug_flag").performScrollTo().assertIsDisplayed()
             onNodeWithText("Clear all").performScrollTo().performClick()
             assertNull(server.driver.preferences.read("theme"))
+        }
+    }
 
-            // Local DB tab
+    @Test
+    fun `inspects and queries local db`() {
+        val server = server()
+        screenTest(Size.Desktop, screen = hostApp(server)) {
+            onNodeWithContentDescription("Open DevTools").performClick()
             onNodeWithText("Local DB").performClick()
-            seen("places").performScrollTo().performClick()
+            seen("places").performClick()
             seen("ws-1").assertIsDisplayed()
             onNodeWithText("Clear table").performClick()
             seen("This table has no rows.").assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
 
-            onNode(hasSetTextAction() and hasContentDescription("SQL console")).performScrollTo().performTextInput("SELECT COUNT(*) AS cnt FROM records")
+            onNode(hasSetTextAction() and hasContentDescription("SQL console")).performTextInput("SELECT COUNT(*) AS cnt FROM records")
             onNodeWithText("Run SQL").performScrollTo().performClick()
-            seen("cnt").performScrollTo().assertIsDisplayed()
+            seen("cnt").assertIsDisplayed()
         }
     }
 

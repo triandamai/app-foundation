@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -556,9 +555,11 @@ private fun TableDetailView(
 @Composable
 private fun SqlResultTable(result: DbQueryResult, onDeleteRow: ((Long) -> Unit)?) {
     val deleteLabel = stringResource(Res.string.delete)
+    val colCount = result.columns.size.coerceAtLeast(1)
+    val tableWidth = 120.dp * colCount + 12.dp * (colCount - 1) + (if (onDeleteRow != null) 56.dp else 0.dp) + 24.dp
     UiCard {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Column(Modifier.width(IntrinsicSize.Max)) {
+            Column(Modifier.width(tableWidth)) {
                 Row(
                     Modifier
                         .fillMaxWidth()
