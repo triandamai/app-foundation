@@ -13,11 +13,16 @@
 		start: Step;
 		/** Whether this server can sign people in with Google. */
 		google: 'on' | 'off';
-		/** Why coming back from Google didn't work. */
+		/** Whether this server can sign people in with GitHub. */
+		github?: 'on' | 'off';
+		emailPassword?: boolean;
+		emailCode?: boolean;
+		maintenance?: { enabled: boolean; message: string };
+		/** Why coming back from an OAuth provider didn't work. */
 		problem?: string;
 		ondone: () => unknown;
 	};
-	let { start, google, problem, ondone }: Props = $props();
+	let { start, google, github = 'off', emailPassword = true, emailCode = true, maintenance, problem, ondone }: Props = $props();
 	const i18n = useI18n();
 	const words = $derived(i18n.words.account);
 
@@ -29,13 +34,13 @@
 	});
 	onDestroy(() => form.stop());
 
-	const fields: Record<Step, string[]> = {
-		'sign-in': ['email', 'password'],
+	const fields = $derived<Record<Step, string[]>>({
+		'sign-in': emailPassword ? ['email', 'password'] : emailCode ? ['email'] : [],
 		create: ['email'],
 		'sign-in-code': ['code'],
 		'create-code': ['code', 'name', 'password'],
 		'reset-code': ['code', 'password'],
-	};
+	});
 	const shown = $derived(fields[form.step]);
 	// Beside its input if it has one here, otherwise above the button.
 	const wrong = (field: string) => (form.refused?.field === field ? i18n.reason(form.refused.key) : undefined);
@@ -50,7 +55,7 @@
 	);
 	const main = $derived(
 		{
-			'sign-in': words.signIn,
+			'sign-in': emailPassword ? words.signIn : words.sendCode,
 			create: words.sendCode,
 			'sign-in-code': words.signIn,
 			'create-code': words.createAccount,
@@ -59,6 +64,14 @@
 	);
 	const text = $derived(form.codeStep ? words.codeSentTo(form.email.trim()) : form.step === 'create' ? words.createText : undefined);
 	const idle = $derived(form.busy === null);
+	const hasEmailForm = $derived(form.step !== 'sign-in' || emailPassword || emailCode);
+	const submit = () => {
+		if (form.step === 'sign-in' && !emailPassword && emailCode) {
+			void form.sendCode('sign-in-code', 'main');
+		} else {
+			void form.go();
+		}
+	};
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
@@ -68,9 +81,12 @@
 		novalidate
 		onsubmit={(event) => {
 			event.preventDefault();
-			void form.go();
+			submit();
 		}}
 	>
+		{#if maintenance?.enabled}
+			<Notice text={maintenance.message || i18n.reason('maintenance_mode')} tone="warn" />
+		{/if}
 		{#if shown.includes('email')}
 			<Field label={words.email} kind="email" bind:value={form.email} error={wrong('email')} />
 		{/if}
@@ -91,26 +107,37 @@
 		{/if}
 		{#if form.refused && !shown.includes(form.refused.field ?? '')}<Notice text={i18n.reason(form.refused.key)} />{/if}
 		<div class="buttons">
-			<Button text={main} type="submit" enabled={idle} busy={form.busy === 'main'} />
+			{#if hasEmailForm}
+				<Button text={main} type="submit" enabled={idle} busy={form.busy === 'main'} />
+			{/if}
 			{#if google === 'on' && !form.codeStep}
 				<Button text={words.google} variant="secondary" enabled={idle} onclick={() => location.assign('/google')} />
 			{/if}
+			{#if github === 'on' && !form.codeStep}
+				<Button text={words.github} variant="secondary" enabled={idle} onclick={() => location.assign('/github')} />
+			{/if}
 			{#if form.step === 'sign-in'}
-				<Button
-					text={words.emailCode}
-					variant="secondary"
-					enabled={idle}
-					busy={form.busy === 'code'}
-					onclick={() => form.sendCode('sign-in-code', 'code')}
-				/>
-				<Button
-					text={words.forgotPassword}
-					variant="quiet"
-					enabled={idle}
-					busy={form.busy === 'reset'}
-					onclick={() => form.sendCode('reset-code', 'reset')}
-				/>
-				<Button text={words.createAccount} variant="quiet" onclick={() => form.show('create')} />
+				{#if emailPassword && emailCode}
+					<Button
+						text={words.emailCode}
+						variant="secondary"
+						enabled={idle}
+						busy={form.busy === 'code'}
+						onclick={() => form.sendCode('sign-in-code', 'code')}
+					/>
+				{/if}
+				{#if emailPassword}
+					<Button
+						text={words.forgotPassword}
+						variant="quiet"
+						enabled={idle}
+						busy={form.busy === 'reset'}
+						onclick={() => form.sendCode('reset-code', 'reset')}
+					/>
+				{/if}
+				{#if emailCode}
+					<Button text={words.createAccount} variant="quiet" onclick={() => form.show('create')} />
+				{/if}
 			{:else if form.codeStep}
 				<Button
 					text={form.wait > 0 ? words.newCodeIn(form.wait) : words.newCode}

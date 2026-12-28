@@ -9,7 +9,7 @@
 	import { useI18n } from '#lib/i18n/index.ts';
 	import Places from '#lib/ui/shells/Places.svelte';
 
-	let { children } = $props();
+	let { data, children } = $props();
 	countPages();
 	const i18n = useI18n();
 
@@ -57,6 +57,9 @@
 	const places = $derived([
 		{ href: '/notes', text: i18n.words.notes.notes, icon: 'notes' as const, chosen: at.startsWith('/notes') },
 		{ href: '/settings', text: i18n.words.settings.settings, icon: 'settings' as const, chosen: at.startsWith('/settings') },
+		...(data.isAdmin
+			? [{ href: '/admin', text: i18n.words.admin.title, icon: 'shield' as const, chosen: at.startsWith('/admin') }]
+			: []),
 	]);
 </script>
 
