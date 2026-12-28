@@ -1,16 +1,22 @@
-import { SERVER_URL } from '$app/env/private';
+import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape, type MessageShape } from '@bufbuild/protobuf';
+import {
+	ConfirmOAuthRequestSchema,
+	ListPublicProvidersRequestSchema,
+	OAuthConfirmedSchema,
+	OAuthPageSchema,
+	OAuthSessionSchema,
+	PublicMaintenanceSchema,
+	PublicProviderListSchema,
+	SignInWithOAuthRequestSchema,
+	StartOAuthRequestSchema,
+	StatusRequestSchema,
+} from '$proto/admin_pb.ts';
+import { ErrorBodySchema } from '$proto/common_pb.ts';
 import { Refused } from '../api/client.ts';
 import { APP_SCHEME } from '../app.ts';
 import { browserName } from '../features/account/sign-in.svelte.ts';
 import { googleIsOn } from './google.ts';
-import { keep, options, type Visit } from './session.ts';
-
-export interface PublicProvider {
-	id: string;
-	display_name: string;
-	kind: 'credentials' | 'oauth';
-	page?: string;
-}
+import { keep, options, send, type Visit } from './session.ts';
 
 export interface SignInProviders {
 	emailPassword: boolean;
@@ -41,8 +47,27 @@ const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const challengeOf = async (verifier: string) => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
 const go = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
 
-/** Converts the backend's /auth/providers payload into booleans for the sign-in screen. */
-export function summarizeProviders(providers: readonly Pick<PublicProvider, 'id'>[]): SignInProviders {
+async function ask<Q extends DescMessage, A extends DescMessage>(
+	visit: Pick<Visit, 'fetch'>,
+	method: string,
+	question: Q,
+	request: MessageInitShape<Q>,
+	answer: A,
+	patience?: number,
+): Promise<MessageShape<A>> {
+	let response: Response;
+	try {
+		response = await send(visit, `admin/${method}`, toBinary(question, create(question, request)), undefined, undefined, patience);
+	} catch {
+		throw new Refused('offline');
+	}
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	if (!response.ok) throw new Refused(fromBinary(ErrorBodySchema, bytes).key);
+	return fromBinary(answer, bytes);
+}
+
+/** Converts active provider records into booleans for the sign-in screen. */
+export function summarizeProviders(providers: readonly { id: string }[]): SignInProviders {
 	const ids = new Set(providers.map((p) => p.id));
 	return {
 		emailPassword: ids.has('email_password'),
@@ -52,14 +77,11 @@ export function summarizeProviders(providers: readonly Pick<PublicProvider, 'id'
 	};
 }
 
-/** Fetches active sign-in providers from the backend, falling back safely if unavailable. */
+/** Fetches active sign-in providers via /api/admin/ListPublicProviders, falling back safely if unavailable. */
 export async function fetchProviders(visit: Pick<Visit, 'fetch'>): Promise<SignInProviders> {
 	try {
-		const response = await visit.fetch(`${SERVER_URL}/auth/providers`, { signal: AbortSignal.timeout(PATIENCE) });
-		if (response.ok) {
-			const data = (await response.json()) as { providers?: PublicProvider[] };
-			if (Array.isArray(data.providers)) return summarizeProviders(data.providers);
-		}
+		const { providers } = await ask(visit, 'ListPublicProviders', ListPublicProvidersRequestSchema, {}, PublicProviderListSchema, PATIENCE);
+		return summarizeProviders(providers);
 	} catch {
 		// Fall through to legacy discovery.
 	}
@@ -71,35 +93,14 @@ export async function fetchProviders(visit: Pick<Visit, 'fetch'>): Promise<SignI
 	};
 }
 
-/** Fetches public maintenance status without failing the page if the server is unreachable. */
+/** Fetches public maintenance status via /api/admin/Status without failing the page when unreachable. */
 export async function fetchMaintenance(visit: Pick<Visit, 'fetch'>): Promise<PublicMaintenance> {
 	try {
-		const response = await visit.fetch(`${SERVER_URL}/admin/status`, { signal: AbortSignal.timeout(PATIENCE) });
-		if (response.ok) {
-			const data = (await response.json()) as Partial<PublicMaintenance>;
-			return { enabled: Boolean(data.enabled), message: typeof data.message === 'string' ? data.message : '' };
-		}
+		const status = await ask(visit, 'Status', StatusRequestSchema, {}, PublicMaintenanceSchema, PATIENCE);
+		return { enabled: status.enabled, message: status.message };
 	} catch {
-		// Ignore when offline or unsupported.
+		return { enabled: false, message: '' };
 	}
-	return { enabled: false, message: '' };
-}
-
-async function askJson<T>(visit: Pick<Visit, 'fetch'>, path: string, body: unknown, patience = 10_000): Promise<T> {
-	let response: Response;
-	try {
-		response = await visit.fetch(`${SERVER_URL}${path}`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body),
-			signal: AbortSignal.timeout(patience),
-		});
-	} catch {
-		throw new Refused('offline');
-	}
-	const data = (await response.json().catch(() => ({}))) as { key?: string };
-	if (!response.ok) throw new Refused(data.key ?? 'other');
-	return data as T;
 }
 
 function appAddress(to: string): string | undefined {
@@ -114,7 +115,7 @@ function backTo(app: string | undefined, name: 'code' | 'problem', value: string
 
 const keyOf = (error: unknown) => (error instanceof Refused ? error.key : 'other');
 
-/** Sends someone to GitHub to sign in. */
+/** Sends someone to GitHub to sign in via /api/admin/StartOAuth. */
 export async function startGithub(visit: Visit, search: URLSearchParams): Promise<Response> {
 	const to = search.get('to');
 	const app = to === null ? undefined : appAddress(to);
@@ -126,10 +127,11 @@ export async function startGithub(visit: Visit, search: URLSearchParams): Promis
 		: { state: random(), verifier: random(), challenge: '', secret: random() };
 	if (trip.secret) trip.challenge = await challengeOf(trip.secret);
 	try {
-		const { url } = await askJson<{ url: string }>(visit, '/auth/oauth/github/start', {
+		const { url } = await ask(visit, 'StartOAuth', StartOAuthRequestSchema, {
+			provider: 'github',
 			state: trip.state,
-			code_challenge: await challengeOf(trip.verifier),
-		});
+			codeChallenge: await challengeOf(trip.verifier),
+		}, OAuthPageSchema);
 		visit.cookies.set(COOKIE, JSON.stringify(trip), { ...options(visit, TEN_MINUTES), path: '/github' });
 		return go(url);
 	} catch (error) {
@@ -145,7 +147,7 @@ function readTrip(cookie: string | undefined): Trip | undefined {
 	}
 }
 
-/** Handles GitHub's callback redirect and establishes a session cookie. */
+/** Handles GitHub's callback redirect and establishes an httpOnly session cookie via Protobuf RPC. */
 export async function finishGithub(visit: Visit, search: URLSearchParams, agent: string): Promise<Response> {
 	const trip = readTrip(visit.cookies.get(COOKIE));
 	visit.cookies.delete(COOKIE, { path: '/github' });
@@ -154,27 +156,21 @@ export async function finishGithub(visit: Visit, search: URLSearchParams, agent:
 	if (!oauthCode) return trip.app ? backTo(trip.app, 'problem', 'cancelled') : go('/sign-in');
 
 	try {
-		const { code } = await askJson<{ code: string }>(visit, '/auth/oauth/github/confirm', {
+		const { code } = await ask(visit, 'ConfirmOAuth', ConfirmOAuthRequestSchema, {
+			provider: 'github',
 			code: oauthCode,
 			verifier: trip.verifier,
 			challenge: trip.challenge,
-		});
+		}, OAuthConfirmedSchema);
 		if (trip.app) return backTo(trip.app, 'code', code);
-		const session = await askJson<{
-			access_token: string;
-			refresh_token: string;
-			access_expires_at_ms: number;
-		}>(visit, '/auth/oauth/github/sign-in', {
+		const session = await ask(visit, 'SignInWithOAuth', SignInWithOAuthRequestSchema, {
+			provider: 'github',
 			code,
-			verifier: trip.secret,
-			device_name: browserName(agent),
+			verifier: trip.secret ?? '',
+			deviceName: browserName(agent),
 			platform: 'web',
-		});
-		keep(visit, {
-			accessToken: session.access_token,
-			refreshToken: session.refresh_token,
-			accessExpiresAtMs: BigInt(session.access_expires_at_ms),
-		});
+		}, OAuthSessionSchema);
+		keep(visit, session);
 		return go('/notes');
 	} catch (error) {
 		return backTo(trip.app, 'problem', keyOf(error));

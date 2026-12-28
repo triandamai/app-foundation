@@ -1,21 +1,17 @@
 import { expect, test } from 'vitest';
-import { Refused } from '#lib/api/client.ts';
-import { adminApi, requestAdmin } from './api.ts';
+import { ADMIN_ROLES, WORKSPACE_PERMISSIONS, parseConfigJson } from './api.ts';
 
-test('requestAdmin parses JSON responses and 204 no-content replies', async () => {
-	const ok = (async () => Response.json({ enabled: true, message: 'Soon', allow_admins: true })) as typeof fetch;
-	expect(await adminApi.getMaintenance(ok)).toEqual({ enabled: true, message: 'Soon', allow_admins: true });
-
-	const noContent = (async () => new Response(null, { status: 204 })) as typeof fetch;
-	expect(await adminApi.suspendUser('u-1', noContent)).toBeUndefined();
+test('parseConfigJson parses JSON objects safely and ignores malformed or non-object inputs', () => {
+	expect(parseConfigJson('{"client_id":"abc","website_url":"https://example.com"}')).toEqual({
+		client_id: 'abc',
+		website_url: 'https://example.com',
+	});
+	expect(parseConfigJson('not json')).toEqual({});
+	expect(parseConfigJson('[1,2,3]')).toEqual({});
 });
 
-test('requestAdmin maps backend error keys to Refused and handles offline failures', async () => {
-	const forbidden = (async () => Response.json({ key: 'forbidden', details: '' }, { status: 403 })) as typeof fetch;
-	await expect(requestAdmin('maintenance', {}, forbidden)).rejects.toEqual(new Refused('forbidden'));
-
-	const offline = (async () => {
-		throw new TypeError('network down');
-	}) as typeof fetch;
-	await expect(requestAdmin('maintenance', {}, offline)).rejects.toEqual(new Refused('offline'));
+test('admin and workspace RBAC constants match backend enum names', () => {
+	expect(ADMIN_ROLES).toEqual(['viewer', 'support', 'admin', 'super_admin']);
+	expect(WORKSPACE_PERMISSIONS).toContain('manage_roles');
+	expect(WORKSPACE_PERMISSIONS).toContain('read_data');
 });
