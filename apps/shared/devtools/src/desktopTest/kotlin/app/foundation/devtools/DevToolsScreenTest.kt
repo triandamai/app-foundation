@@ -129,18 +129,24 @@ class DevToolsScreenTest {
     @Test
     fun `inspects and queries local db`() {
         val server = server()
-        screenTest(Size.Desktop, screen = hostApp(server)) {
-            onNodeWithContentDescription("Open DevTools").performClick()
-            onNodeWithText("Local DB").performClick()
-            seen("places").performClick()
-            seen("ws-1").assertIsDisplayed()
-            onNodeWithText("Clear table").performClick()
-            seen("This table has no rows.").assertIsDisplayed()
-            onNodeWithContentDescription("Back").performClick()
+        try {
+            screenTest(Size.Desktop, screen = hostApp(server)) {
+                onNodeWithContentDescription("Open DevTools").performClick()
+                onNodeWithText("Local DB").performClick()
+                seen("places").performClick()
+                seen("ws-1").assertIsDisplayed()
+                onNodeWithText("Clear table").performClick()
+                seen("This table has no rows.").assertIsDisplayed()
+                onNodeWithContentDescription("Back").performClick()
 
-            onNode(hasSetTextAction() and hasContentDescription("SQL console")).performTextInput("SELECT COUNT(*) AS cnt FROM records")
-            onNodeWithText("Run SQL").performScrollTo().performClick()
-            seen("cnt").assertIsDisplayed()
+                onNode(hasSetTextAction() and hasContentDescription("SQL console")).performTextInput("SELECT COUNT(*) AS cnt FROM records")
+                onNodeWithText("Run SQL").performScrollTo().performClick()
+                seen("cnt").assertIsDisplayed()
+            }
+        } catch (t: Throwable) {
+            val root = generateSequence(t) { it.cause }.last()
+            val frames = root.stackTrace.take(8).joinToString(" <- ")
+            throw AssertionError("${root::class.simpleName}: ${root.message} | $frames", t)
         }
     }
 
