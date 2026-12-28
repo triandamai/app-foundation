@@ -1,24 +1,25 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use foundation_core::{AppError, Authenticate, Feature, Limiter, Redis, RequestContext, SignedIn, parse_id};
 use foundation_mail::{Mailer, clean_address};
 use foundation_proto::accounts::*;
-use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::access::create_workspace;
 use crate::codes::{self, Codes};
-use crate::google::{self, Google, Identity};
+use crate::github::GitHub;
+use crate::google::{self, Google};
+use crate::provider::{
+    AuthRegistry, Credentials, EmailCodeProvider, EmailPasswordProvider, ExternalIdentity, ProviderContext,
+    ProviderSummary,
+};
 use crate::tokens::AccessTokens;
 use crate::{email, passwords, sessions};
 
 const PLATFORMS: &[&str] = &["android", "ios", "macos", "windows", "linux", "web"];
 const LONGEST_NAME: usize = 80;
-const WRONG_PASSWORDS: u32 = 10;
-const WRONG_PASSWORD_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone)]
 pub struct Accounts {
@@ -27,7 +28,7 @@ pub struct Accounts {
     codes: Codes,
     tokens: AccessTokens,
     mailer: Arc<dyn Mailer>,
-    google: Option<Google>,
+    registry: Arc<AuthRegistry>,
 }
 
 type UserRow = (Uuid, String, String, bool);
@@ -74,11 +75,24 @@ impl Accounts {
         mailer: Arc<dyn Mailer>,
         token_secret: &str,
         google: Option<foundation_core::config::Google>,
+        github: Option<foundation_core::config::GitHub>,
+    ) -> anyhow::Result<Self> {
+        let mut registry = AuthRegistry::new();
+        registry.register(Arc::new(EmailPasswordProvider));
+        registry.register(Arc::new(EmailCodeProvider));
+        registry.register(Arc::new(Google::new(google, redis.clone())?));
+        registry.register(Arc::new(GitHub::new(github, redis.clone())?));
+        Self::with_registry(db, redis, mailer, token_secret, Arc::new(registry))
+    }
+
+    pub fn with_registry(
+        db: PgPool,
+        redis: Redis,
+        mailer: Arc<dyn Mailer>,
+        token_secret: &str,
+        registry: Arc<AuthRegistry>,
     ) -> anyhow::Result<Self> {
         let limiter = Limiter::new(redis.clone());
-        let google = google
-            .map(|settings| Google::new(settings, redis.clone()))
-            .transpose()?;
         let codes = Codes::new(redis, limiter.clone(), token_secret.to_owned());
         Ok(Self {
             db,
@@ -86,8 +100,65 @@ impl Accounts {
             codes,
             tokens: AccessTokens::new(token_secret)?,
             mailer,
-            google,
+            registry,
         })
+    }
+
+    pub fn registry(&self) -> Arc<AuthRegistry> {
+        self.registry.clone()
+    }
+
+    fn provider_ctx(&self) -> ProviderContext<'_> {
+        ProviderContext {
+            db: &self.db,
+            limiter: &self.limiter,
+            codes: &self.codes,
+        }
+    }
+
+    /// Lists all registered auth providers with their live enabled/configured state.
+    pub async fn list_providers(&self) -> Result<Vec<ProviderSummary>, AppError> {
+        self.registry.list(&self.db).await
+    }
+
+    /// Generic OAuth start for any registered OAuth provider (`"google"`, `"github"`, etc.).
+    pub async fn start_oauth(&self, provider_id: &str, state: &str, challenge: &str) -> Result<String, AppError> {
+        let provider = self.registry.require_enabled(&self.db, provider_id).await?;
+        provider.start_oauth(state, challenge)
+    }
+
+    /// Generic OAuth callback confirmation for any registered OAuth provider.
+    pub async fn confirm_oauth(
+        &self,
+        provider_id: &str,
+        oauth_code: &str,
+        oauth_verifier: &str,
+        challenge: &str,
+    ) -> Result<String, AppError> {
+        let provider = self.registry.require_enabled(&self.db, provider_id).await?;
+        google::check_challenge(challenge)?;
+        let identity = provider.identify_oauth(oauth_code, oauth_verifier).await?;
+        let mut tx = self.db.begin().await?;
+        let user_id = user_of(&mut tx, identity).await?;
+        tx.commit().await?;
+        provider.confirm_oauth(user_id, challenge).await
+    }
+
+    /// Generic OAuth session exchange for any registered OAuth provider.
+    pub async fn sign_in_with_oauth(
+        &self,
+        provider_id: &str,
+        code: &str,
+        verifier: &str,
+        dev: Option<NewDevice>,
+    ) -> Result<Session, AppError> {
+        let provider = self.registry.require_enabled(&self.db, provider_id).await?;
+        let device = device(dev)?;
+        let user_id = provider.take_oauth(code, verifier).await?;
+        let mut tx = self.db.begin().await?;
+        let session = self.start(&mut tx, user_id, &device).await?;
+        tx.commit().await?;
+        Ok(session)
     }
 
     async fn find_user(&self, id: Uuid) -> Result<User, AppError> {
@@ -98,6 +169,13 @@ impl Accounts {
 
     /// Adds the device and reads the person back, as part of the caller's transaction.
     async fn start(&self, tx: &mut PgConnection, user_id: Uuid, device: &NewDevice) -> Result<Session, AppError> {
+        let suspended: bool = sqlx::query_scalar("SELECT suspended_at IS NOT NULL FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if suspended {
+            return Err(AppError::Conflict("account_suspended"));
+        }
         let (person, refresh_token) = sessions::add_device(&mut *tx, user_id, &device.name, &device.platform).await?;
         let sql = sqlx::AssertSqlSafe(format!("SELECT {USER} FROM users WHERE id = $1"));
         let row: UserRow = sqlx::query_as(sql).bind(user_id).fetch_one(tx).await?;
@@ -117,18 +195,30 @@ impl Accounts {
     }
 }
 
-/// Whose Google account it is. Someone new gets an account.
-async fn user_of(tx: &mut PgConnection, identity: Identity) -> Result<Uuid, AppError> {
-    let Identity { google_id, name, email } = identity;
-    let known: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM google_accounts WHERE google_id = $1")
-        .bind(&google_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+/// Resolves or creates a user from any external OAuth identity (`google`, `github`, etc.).
+async fn user_of(tx: &mut PgConnection, identity: ExternalIdentity) -> Result<Uuid, AppError> {
+    let ExternalIdentity {
+        provider,
+        subject,
+        name,
+        email,
+    } = identity;
+    let known: Option<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM auth_identities WHERE provider = $1 AND subject = $2")
+            .bind(provider)
+            .bind(&subject)
+            .fetch_optional(&mut *tx)
+            .await?;
     if let Some(user_id) = known {
         return Ok(user_id);
     }
     let email = email.and_then(|email| clean_address(&email));
-    let email = email.ok_or(AppError::Conflict("google_unsure"))?;
+    let unsure_key = if provider == "google" {
+        "google_unsure"
+    } else {
+        "provider_unsure"
+    };
+    let email = email.ok_or(AppError::Conflict(unsure_key))?;
     let before_at = email.split('@').next().unwrap_or_default();
     let name = name.as_deref().map(str::trim).filter(|name| !name.is_empty());
     let name: String = name.unwrap_or(before_at).chars().take(LONGEST_NAME).collect();
@@ -147,12 +237,19 @@ async fn user_of(tx: &mut PgConnection, identity: Identity) -> Result<Uuid, AppE
         }
         None => user_with(&mut *tx, &email).await?,
     };
-    // Pressed twice, both arrive here with the same person.
-    sqlx::query("INSERT INTO google_accounts (google_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(&google_id)
+    sqlx::query("INSERT INTO auth_identities (provider, subject, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
+        .bind(provider)
+        .bind(&subject)
         .bind(user_id)
-        .execute(tx)
+        .execute(&mut *tx)
         .await?;
+    if provider == "google" {
+        sqlx::query("INSERT INTO google_accounts (google_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(&subject)
+            .bind(user_id)
+            .execute(tx)
+            .await?;
+    }
     Ok(user_id)
 }
 
@@ -170,6 +267,7 @@ impl AccountsHandler for Accounts {
 
     /// Never looks up whether there is an account, so the answer can't give it away.
     async fn send_code(&self, _: &RequestContext, request: SendCodeRequest) -> Result<CodeSent, AppError> {
+        let _ = self.registry.require_enabled(&self.db, "email_code").await?;
         let address = address(&request.email)?;
         let code = self.codes.create(&address).await?;
         if let Err(error) = self
@@ -188,6 +286,10 @@ impl AccountsHandler for Accounts {
     }
 
     async fn sign_up(&self, _: &RequestContext, request: SignUpRequest) -> Result<Session, AppError> {
+        let _ = self.registry.require_enabled(&self.db, "email_code").await?;
+        if request.password.is_some() {
+            let _ = self.registry.require_enabled(&self.db, "email_password").await?;
+        }
         let (address, name) = (address(&request.email)?, person_name(&request.name)?);
         let device = device(request.device)?;
         if let Some(password) = &request.password {
@@ -219,12 +321,22 @@ impl AccountsHandler for Accounts {
     }
 
     async fn sign_in_with_code(&self, _: &RequestContext, request: SignInWithCodeRequest) -> Result<Session, AppError> {
+        let provider = self.registry.require_enabled(&self.db, "email_code").await?;
         let (address, device) = (address(&request.email)?, device(request.device)?);
-        let code = self.codes.check(&address, &request.code).await?;
+        let outcome = provider
+            .authenticate(
+                &self.provider_ctx(),
+                Credentials::EmailCode {
+                    email: &address,
+                    code: &request.code,
+                },
+            )
+            .await?;
         let mut tx = self.db.begin().await?;
-        let user_id = user_with(&mut tx, &address).await?;
-        let session = self.start(&mut tx, user_id, &device).await?;
-        self.codes.use_up(code).await?;
+        let session = self.start(&mut tx, outcome.user_id, &device).await?;
+        if let Some(code) = outcome.used_code {
+            self.codes.use_up(code).await?;
+        }
         tx.commit().await?;
         Ok(session)
     }
@@ -234,31 +346,25 @@ impl AccountsHandler for Accounts {
         _: &RequestContext,
         request: SignInWithPasswordRequest,
     ) -> Result<Session, AppError> {
+        let provider = self.registry.require_enabled(&self.db, "email_password").await?;
         let (address, device) = (address(&request.email)?, device(request.device)?);
-        let limit = format!("password:{}", hex::encode(Sha256::digest(&address)));
-        match self.limiter.hit(&limit, WRONG_PASSWORDS, WRONG_PASSWORD_WINDOW).await {
-            // Without Redis people can still sign in; hashing is slow enough to hold back guessing.
-            Ok(()) | Err(AppError::TryAgain) => {}
-            Err(error) => return Err(error),
-        }
-        let found: Option<(Uuid, Option<String>)> =
-            sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
-                .bind(&address)
-                .fetch_optional(&self.db)
-                .await?;
-        let (user_id, hash) = found.map_or((None, None), |(id, hash)| (Some(id), hash));
-        let right = passwords::verify(&request.password, hash).await?;
-        let (true, Some(user_id)) = (right, user_id) else {
-            return Err(AppError::invalid("wrong_credentials", "password"));
-        };
-        let _ = self.limiter.forget(&limit).await;
+        let outcome = provider
+            .authenticate(
+                &self.provider_ctx(),
+                Credentials::EmailPassword {
+                    email: &address,
+                    password: &request.password,
+                },
+            )
+            .await?;
         let mut tx = self.db.begin().await?;
-        let session = self.start(&mut tx, user_id, &device).await?;
+        let session = self.start(&mut tx, outcome.user_id, &device).await?;
         tx.commit().await?;
         Ok(session)
     }
 
     async fn reset_password(&self, _: &RequestContext, request: ResetPasswordRequest) -> Result<Session, AppError> {
+        let _ = self.registry.require_enabled(&self.db, "email_password").await?;
         let (address, device) = (address(&request.email)?, device(request.device)?);
         passwords::check(&request.new_password)?;
         let code = self.codes.check(&address, &request.code).await?;
@@ -278,15 +384,18 @@ impl AccountsHandler for Accounts {
     }
 
     async fn options(&self, _: &RequestContext, _: OptionsRequest) -> Result<SignInOptions, AppError> {
-        Ok(SignInOptions {
-            google_page: self.google.as_ref().map(Google::page).unwrap_or_default(),
-        })
+        let google_page = match self.registry.require_enabled(&self.db, "google").await {
+            Ok(provider) => provider.page().unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        Ok(SignInOptions { google_page })
     }
 
     async fn start_google(&self, _: &RequestContext, request: StartGoogleRequest) -> Result<GooglePage, AppError> {
-        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
         Ok(GooglePage {
-            url: google.start(&request.state, &request.code_challenge)?,
+            url: self
+                .start_oauth("google", &request.state, &request.code_challenge)
+                .await?,
         })
     }
 
@@ -295,14 +404,15 @@ impl AccountsHandler for Accounts {
         _: &RequestContext,
         request: ConfirmGoogleRequest,
     ) -> Result<GoogleConfirmed, AppError> {
-        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
-        google::check_challenge(&request.challenge)?;
-        let identity = google.identify(&request.google_code, &request.google_verifier).await?;
-        let mut tx = self.db.begin().await?;
-        let user_id = user_of(&mut tx, identity).await?;
-        tx.commit().await?;
         Ok(GoogleConfirmed {
-            code: google.confirm(user_id, &request.challenge).await?,
+            code: self
+                .confirm_oauth(
+                    "google",
+                    &request.google_code,
+                    &request.google_verifier,
+                    &request.challenge,
+                )
+                .await?,
         })
     }
 
@@ -311,17 +421,19 @@ impl AccountsHandler for Accounts {
         _: &RequestContext,
         request: SignInWithGoogleRequest,
     ) -> Result<Session, AppError> {
-        let google = self.google.as_ref().ok_or(AppError::NotFound)?;
-        let device = device(request.device)?;
-        let user_id = google.take(&request.code, &request.verifier).await?;
-        let mut tx = self.db.begin().await?;
-        let session = self.start(&mut tx, user_id, &device).await?;
-        tx.commit().await?;
-        Ok(session)
+        self.sign_in_with_oauth("google", &request.code, &request.verifier, request.device)
+            .await
     }
 
     async fn refresh(&self, _: &RequestContext, request: RefreshRequest) -> Result<Session, AppError> {
         let (person, token) = sessions::refresh(&self.db, &request.refresh_token).await?;
+        let suspended: bool = sqlx::query_scalar("SELECT suspended_at IS NOT NULL FROM users WHERE id = $1")
+            .bind(person.user_id)
+            .fetch_one(&self.db)
+            .await?;
+        if suspended {
+            return Err(AppError::SignedOut);
+        }
         let user = self.find_user(person.user_id).await?;
         self.session(person, token, user)
     }
@@ -396,7 +508,11 @@ impl Authenticate for Accounts {
             return Ok(None);
         };
         let signed_in: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM devices WHERE id = $1 AND user_id = $2 AND signed_out_at IS NULL)",
+            "SELECT EXISTS (
+                 SELECT 1 FROM devices d
+                 JOIN users u ON u.id = d.user_id
+                 WHERE d.id = $1 AND d.user_id = $2 AND d.signed_out_at IS NULL AND u.suspended_at IS NULL
+             )",
         )
         .bind(person.device_id)
         .bind(person.user_id)

@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+foundation-admin.workspace = true
 foundation-auth.workspace = true
 foundation-core.workspace = true
 foundation-files.workspace = true
