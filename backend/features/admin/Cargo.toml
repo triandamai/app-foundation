@@ -9,7 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-axum.workspace = true
+async-trait.workspace = true
 foundation-auth.workspace = true
 foundation-core.workspace = true
 foundation-proto.workspace = true

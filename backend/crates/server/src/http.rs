@@ -18,12 +18,10 @@ const LARGEST_BODY: usize = 1024 * 1024;
 struct RequestId(Uuid);
 
 pub fn router(state: AppState) -> Router {
-    let admin = foundation_admin::router(state.admin.clone(), state.accounts.clone(), state.auth.clone());
     Router::new()
         .route("/healthz", get(health))
         .route("/api/{feature}/{method}", post(call))
         .with_state(state)
-        .merge(admin)
         .fallback(async || AppError::NotFound)
         .method_not_allowed_fallback(async || AppError::NotFound)
         .layer(CatchPanicLayer::custom(|_: Box<dyn std::any::Any + Send>| {
@@ -68,16 +66,25 @@ async fn call(
             Some(token) => state.auth.authenticate(token).await?,
             None => None,
         };
-        let maintenance = state.admin.maintenance_public().await?;
-        if maintenance.enabled {
-            let allowed = match signed_in {
-                Some(person) if maintenance.allow_admins => {
-                    foundation_auth::is_admin(&state.db, person.user_id).await?
+        let bypass_maintenance = matches!(
+            (feature.as_str(), method.as_str()),
+            (
+                "admin",
+                "Status" | "ListPublicProviders" | "StartOAuth" | "ConfirmOAuth" | "SignInWithOAuth"
+            )
+        );
+        if !bypass_maintenance {
+            let maintenance = state.admin.maintenance_public().await?;
+            if maintenance.enabled {
+                let allowed = match signed_in {
+                    Some(person) if feature == "admin" || maintenance.allow_admins => {
+                        foundation_auth::is_admin(&state.db, person.user_id).await?
+                    }
+                    _ => false,
+                };
+                if !allowed {
+                    return Err(AppError::Maintenance(maintenance.message));
                 }
-                _ => false,
-            };
-            if !allowed {
-                return Err(AppError::Maintenance(maintenance.message));
             }
         }
         let command_id = command_id(request.headers())?;
