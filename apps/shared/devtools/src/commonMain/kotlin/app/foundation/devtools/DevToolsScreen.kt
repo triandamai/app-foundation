@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.foundation.designsystem.ButtonKind
@@ -195,7 +196,7 @@ private fun NetworkTab(state: DevToolsUiState, actions: DevToolsActions) {
         }
         val items = state.filteredHttp
         if (items.isEmpty()) {
-            UiEmpty(
+            EmptySection(
                 icon = Icons.Terminal,
                 title = stringResource(Res.string.network_empty_title),
                 text = stringResource(Res.string.network_empty_text),
@@ -313,7 +314,7 @@ private fun RealtimeTab(state: DevToolsUiState, actions: DevToolsActions) {
         }
         val items = state.filteredRealtime
         if (items.isEmpty()) {
-            UiEmpty(
+            EmptySection(
                 icon = Icons.Offline,
                 title = stringResource(Res.string.realtime_empty_title),
                 text = stringResource(Res.string.realtime_empty_text),
@@ -417,7 +418,7 @@ private fun PersistTab(state: DevToolsUiState, actions: DevToolsActions) {
             }
         }
         if (state.persistEntries.isEmpty()) {
-            UiEmpty(
+            EmptySection(
                 icon = Icons.Settings,
                 title = stringResource(Res.string.persist_empty_title),
                 text = stringResource(Res.string.persist_empty_text),
@@ -453,15 +454,15 @@ private fun PersistTab(state: DevToolsUiState, actions: DevToolsActions) {
 
 @Composable
 private fun LocalDbTab(state: DevToolsUiState, actions: DevToolsActions) {
+    if (!state.hasDatabase) {
+        UiEmpty(
+            icon = Icons.Folder,
+            title = stringResource(Res.string.db_no_database_title),
+            text = stringResource(Res.string.db_no_database_text),
+        )
+        return
+    }
     UiPage(gap = 16.dp) {
-        if (!state.hasDatabase) {
-            UiEmpty(
-                icon = Icons.Folder,
-                title = stringResource(Res.string.db_no_database_title),
-                text = stringResource(Res.string.db_no_database_text),
-            )
-            return@UiPage
-        }
         if (state.dbError != null) {
             UiNotice(state.dbError, tone = Tone.Danger)
         }
@@ -486,7 +487,7 @@ private fun LocalDbTab(state: DevToolsUiState, actions: DevToolsActions) {
                     value = state.sqlInput,
                     onChange = actions::setSqlInput,
                     hint = stringResource(Res.string.db_sql_hint),
-                    lines = 2..5,
+                    onDone = actions::runSql,
                 )
                 UiActions {
                     UiButton(
@@ -537,7 +538,7 @@ private fun TableDetailView(
                 UiNotice(error, tone = Tone.Danger)
             }
             if (result == null || result.rows.isEmpty()) {
-                UiEmpty(
+                EmptySection(
                     icon = Icons.Folder,
                     title = table,
                     text = stringResource(Res.string.db_rows_empty),
@@ -556,9 +557,11 @@ private fun TableDetailView(
 @Composable
 private fun SqlResultTable(result: DbQueryResult, onDeleteRow: ((Long) -> Unit)?) {
     val deleteLabel = stringResource(Res.string.delete)
+    val colCount = result.columns.size.coerceAtLeast(1)
+    val tableWidth = 120.dp * colCount + 12.dp * (colCount - 1) + (if (onDeleteRow != null) 56.dp else 0.dp) + 24.dp
     UiCard {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Column(Modifier.width(IntrinsicSize.Max)) {
+            Column(Modifier.width(tableWidth)) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -635,6 +638,24 @@ private fun CodeBlock(text: String) {
             .padding(12.dp),
     ) {
         UiText(text, style = Ui.small, color = Ui.colors.text)
+    }
+}
+
+@Composable
+private fun EmptySection(icon: ImageVector, title: String, text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(48.dp).background(Ui.colors.surface2, Shapes.medium),
+            contentAlignment = Alignment.Center,
+        ) {
+            UiIcon(icon, size = 20.dp)
+        }
+        UiText(title, style = Ui.title, align = TextAlign.Center)
+        UiText(text, style = Ui.small, color = Ui.colors.text2, align = TextAlign.Center)
     }
 }
 
