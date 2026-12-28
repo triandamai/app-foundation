@@ -500,3 +500,128 @@ async fn workspace_rbac_checks_and_admin_updates_permissions() {
     assert_eq!(res.status, 400);
     assert_eq!(res.json()["key"], "owner_requires_manage_roles");
 }
+
+#[tokio::test]
+async fn live_storage_hot_reload_audit_logs_and_notes_workspace_rbac() {
+    let app = app().await;
+    let admin = Person::sign_up(&app, "admin@example.com").await;
+    let owner = Person::sign_up(&app, "owner@example.com").await;
+    let member = Person::sign_up(&app, "member@example.com").await;
+    app.make_admin(&admin.user_id, "admin").await;
+
+    // Live storage hot-reload: disabling storage immediately reflects in files/Limits.
+    let limits_before: foundation_proto::files::FileLimits = app
+        .call(
+            "files/Limits",
+            Some(&owner.access_token),
+            &foundation_proto::files::GetFileLimits {},
+        )
+        .await
+        .unwrap();
+    assert!(limits_before.on);
+
+    app.json_request(
+        "PUT",
+        "/admin/storage",
+        Some(&admin.access_token),
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    let limits_after: foundation_proto::files::FileLimits = app
+        .call(
+            "files/Limits",
+            Some(&owner.access_token),
+            &foundation_proto::files::GetFileLimits {},
+        )
+        .await
+        .unwrap();
+    assert!(!limits_after.on);
+
+    // Live Workspace RBAC in Notes: restricting member to read_data blocks notes/Create immediately.
+    let ws_id: uuid::Uuid = owner.workspace_id.parse().unwrap();
+    let member_id: uuid::Uuid = member.user_id.parse().unwrap();
+    sqlx::query("INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')")
+        .bind(ws_id)
+        .bind(member_id)
+        .execute(&app.db)
+        .await
+        .unwrap();
+
+    app.json_request(
+        "PUT",
+        "/admin/workspaces/roles/member",
+        Some(&admin.access_token),
+        Some(json!({"permissions": ["read_data"]})),
+    )
+    .await;
+
+    let err = app
+        .call::<_, foundation_proto::notes::Note>(
+            "notes/Create",
+            Some(&member.access_token),
+            &foundation_proto::notes::CreateNote {
+                id: uuid::Uuid::now_v7().to_string(),
+                workspace_id: owner.workspace_id.clone(),
+                title: "Blocked".into(),
+                body: None,
+                pinned: false,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, "forbidden");
+
+    let list: foundation_proto::notes::NoteList = app
+        .call(
+            "notes/List",
+            Some(&member.access_token),
+            &foundation_proto::notes::ListNotes {
+                workspace_id: owner.workspace_id.clone(),
+                after_id: None,
+                search: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(list.items.is_empty());
+
+    // Audit logs recorded both mutations.
+    let logs = app
+        .json_request("GET", "/admin/audit-logs", Some(&admin.access_token), None)
+        .await;
+    assert_eq!(logs.status, 200);
+    let actions: Vec<String> = logs.json()["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["action"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(actions.contains(&"storage.update".to_owned()));
+    assert!(actions.contains(&"workspace.role.update".to_owned()));
+
+    // Generic OAuth start works dynamically for GitHub once configured.
+    app.json_request(
+        "PUT",
+        "/admin/auth/providers/github",
+        Some(&admin.access_token),
+        Some(json!({
+            "enabled": true,
+            "config": {
+                "client_id": "gh-1",
+                "client_secret": "gh-sec",
+                "website_url": "https://example.com"
+            }
+        })),
+    )
+    .await;
+    let started = app
+        .json_request(
+            "POST",
+            "/auth/oauth/github/start",
+            None,
+            Some(json!({ "state": "st-1", "code_challenge": "a".repeat(43) })),
+        )
+        .await;
+    assert_eq!(started.status, 200);
+    assert!(started.json()["url"].as_str().unwrap().contains("client_id=gh-1"));
+}

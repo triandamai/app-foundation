@@ -5,8 +5,9 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use foundation_auth::{AdminRole, WorkspacePermission};
+use foundation_auth::{Accounts, AdminRole, WorkspacePermission};
 use foundation_core::{AppError, Authenticate};
+use foundation_proto::accounts::NewDevice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -16,6 +17,7 @@ use crate::service::{Admin, MaintenanceState, StorageConfigInput};
 #[derive(Clone)]
 struct AdminState {
     admin: Admin,
+    accounts: Arc<Accounts>,
     auth: Arc<dyn Authenticate>,
 }
 
@@ -53,6 +55,14 @@ struct UsersQuery {
     offset: i64,
 }
 
+#[derive(Deserialize)]
+struct PageQuery {
+    #[serde(default = "default_limit")]
+    limit: i64,
+    #[serde(default)]
+    offset: i64,
+}
+
 fn default_limit() -> i64 {
     50
 }
@@ -67,18 +77,43 @@ struct UpdateWorkspaceRoleBody {
     permissions: Vec<WorkspacePermission>,
 }
 
+#[derive(Deserialize)]
+struct StartOAuthBody {
+    state: String,
+    code_challenge: String,
+}
+
+#[derive(Deserialize)]
+struct ConfirmOAuthBody {
+    code: String,
+    #[serde(default)]
+    verifier: String,
+    challenge: String,
+}
+
+#[derive(Deserialize)]
+struct SignInOAuthBody {
+    code: String,
+    verifier: String,
+    device_name: String,
+    platform: String,
+}
+
 #[derive(Serialize)]
 struct PublicMaintenance {
     enabled: bool,
     message: String,
 }
 
-pub fn router(admin: Admin, auth: Arc<dyn Authenticate>) -> Router {
-    let state = AdminState { admin, auth };
+pub fn router(admin: Admin, accounts: Arc<Accounts>, auth: Arc<dyn Authenticate>) -> Router {
+    let state = AdminState { admin, accounts, auth };
     Router::new()
-        // Public status & dynamic auth provider discovery
+        // Public status & dynamic auth provider discovery + generic OAuth flow
         .route("/admin/status", get(public_status))
         .route("/auth/providers", get(public_providers))
+        .route("/auth/oauth/{provider}/start", post(start_oauth))
+        .route("/auth/oauth/{provider}/confirm", post(confirm_oauth))
+        .route("/auth/oauth/{provider}/sign-in", post(sign_in_oauth))
         // Authenticated admin endpoints (role-based permissions)
         .route("/admin/me", get(me))
         .route("/admin/auth/providers", get(list_providers))
@@ -94,6 +129,7 @@ pub fn router(admin: Admin, auth: Arc<dyn Authenticate>) -> Router {
         .route("/admin/staff/{user_id}", put(assign_staff).delete(remove_staff))
         .route("/admin/workspaces/roles", get(list_workspace_roles))
         .route("/admin/workspaces/roles/{role}", put(update_workspace_role))
+        .route("/admin/audit-logs", get(list_audit_logs))
         .with_state(state)
 }
 
@@ -130,6 +166,64 @@ async fn public_providers(State(state): State<AdminState>) -> ApiResult<Value> {
         })
         .collect();
     Ok(Json(json!({ "providers": active })))
+}
+
+async fn start_oauth(
+    State(state): State<AdminState>,
+    Path(provider): Path<String>,
+    Json(body): Json<StartOAuthBody>,
+) -> ApiResult<Value> {
+    let url = state
+        .accounts
+        .start_oauth(&provider, &body.state, &body.code_challenge)
+        .await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn confirm_oauth(
+    State(state): State<AdminState>,
+    Path(provider): Path<String>,
+    Json(body): Json<ConfirmOAuthBody>,
+) -> ApiResult<Value> {
+    let code = state
+        .accounts
+        .confirm_oauth(&provider, &body.code, &body.verifier, &body.challenge)
+        .await?;
+    Ok(Json(json!({ "code": code })))
+}
+
+async fn sign_in_oauth(
+    State(state): State<AdminState>,
+    Path(provider): Path<String>,
+    Json(body): Json<SignInOAuthBody>,
+) -> ApiResult<Value> {
+    let session = state
+        .accounts
+        .sign_in_with_oauth(
+            &provider,
+            &body.code,
+            &body.verifier,
+            Some(NewDevice {
+                name: body.device_name,
+                platform: body.platform,
+            }),
+        )
+        .await?;
+    let user = session.user.map(|u| {
+        json!({
+            "id": u.id,
+            "email": u.email,
+            "name": u.name,
+            "has_password": u.has_password,
+        })
+    });
+    Ok(Json(json!({
+        "access_token": session.access_token,
+        "refresh_token": session.refresh_token,
+        "device_id": session.device_id,
+        "access_expires_at_ms": session.access_expires_at_ms,
+        "user": user,
+    })))
 }
 
 async fn me(State(state): State<AdminState>, headers: HeaderMap) -> ApiResult<Value> {
@@ -294,4 +388,14 @@ async fn update_workspace_role(
     Ok(Json(
         serde_json::to_value(updated).map_err(|e| AppError::Internal(e.into()))?,
     ))
+}
+
+async fn list_audit_logs(
+    State(state): State<AdminState>,
+    headers: HeaderMap,
+    Query(query): Query<PageQuery>,
+) -> ApiResult<Value> {
+    let user_id = actor(&state, &headers).await?;
+    let logs = state.admin.list_audit_logs(user_id, query.limit, query.offset).await?;
+    Ok(Json(json!({ "logs": logs })))
 }

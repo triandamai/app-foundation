@@ -105,6 +105,17 @@ pub struct WorkspaceRoleInfo {
     pub permissions: Vec<WorkspacePermission>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct AuditLogEntry {
+    pub id: String,
+    pub actor_id: String,
+    pub actor_email: String,
+    pub action: String,
+    pub target: String,
+    pub details: Value,
+    pub created_at_ms: i64,
+}
+
 #[derive(Clone)]
 pub struct Admin {
     db: PgPool,
@@ -127,6 +138,82 @@ impl Admin {
 
     pub fn registry(&self) -> &Arc<AuthRegistry> {
         &self.registry
+    }
+
+    /// Shared live storage config handle so `Files` picks up admin storage changes without restart.
+    pub fn storage_handle(&self) -> Arc<RwLock<Option<StorageConfig>>> {
+        self.storage.clone()
+    }
+
+    async fn record_audit(&self, actor: Uuid, action: &str, target: &str, details: Value) {
+        let _ = sqlx::query(
+            "INSERT INTO admin_audit_logs (id, actor_id, action, target, details) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(actor)
+        .bind(action)
+        .bind(target)
+        .bind(details)
+        .execute(&self.db)
+        .await;
+    }
+
+    /// Promotes the given email to `super_admin` if no `super_admin` exists yet.
+    pub async fn bootstrap_super_admin(&self, email: &str) -> Result<bool, AppError> {
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_staff WHERE role = 'super_admin'")
+            .fetch_one(&self.db)
+            .await?;
+        if count > 0 {
+            return Ok(false);
+        }
+        let user_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(email.trim().to_lowercase())
+            .fetch_optional(&self.db)
+            .await?;
+        let Some(user_id) = user_id else {
+            return Ok(false);
+        };
+        sqlx::query(
+            "INSERT INTO admin_staff (user_id, role, updated_at) VALUES ($1, 'super_admin', now())
+             ON CONFLICT (user_id) DO UPDATE SET role = 'super_admin', updated_at = now()",
+        )
+        .bind(user_id)
+        .execute(&self.db)
+        .await?;
+        Ok(true)
+    }
+
+    pub async fn list_audit_logs(&self, actor: Uuid, limit: i64, offset: i64) -> Result<Vec<AuditLogEntry>, AppError> {
+        require_admin_permission(&self.db, actor, AdminPermission::ViewDashboard).await?;
+        let limit = limit.clamp(1, 200);
+        let offset = offset.max(0);
+        type Row = (Uuid, Uuid, String, String, String, Value, i64);
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT l.id, l.actor_id, u.email, l.action, l.target, l.details,
+                    (extract(epoch FROM l.created_at) * 1000)::bigint
+             FROM admin_audit_logs l
+             JOIN users u ON u.id = l.actor_id
+             ORDER BY l.created_at DESC, l.id DESC
+             LIMIT $1 OFFSET $2",
+        )
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(id, actor_id, actor_email, action, target, details, created_at_ms)| AuditLogEntry {
+                    id: id.to_string(),
+                    actor_id: actor_id.to_string(),
+                    actor_email,
+                    action,
+                    target,
+                    details,
+                    created_at_ms,
+                },
+            )
+            .collect())
     }
 
     pub async fn me(&self, actor: Uuid) -> Result<AdminMe, AppError> {
@@ -153,9 +240,18 @@ impl Admin {
         config: Option<Value>,
     ) -> Result<ProviderSummary, AppError> {
         require_admin_permission(&self.db, actor, AdminPermission::ManageAuth).await?;
-        self.registry
+        let updated = self
+            .registry
             .update_provider(&self.db, provider_id, enabled, config, actor)
-            .await
+            .await?;
+        self.record_audit(
+            actor,
+            "auth.provider.update",
+            provider_id,
+            json!({ "enabled": enabled, "configured": updated.configured }),
+        )
+        .await;
+        Ok(updated)
     }
 
     // --- Maintenance mode ---
@@ -189,10 +285,12 @@ impl Admin {
              ON CONFLICT (key) DO UPDATE
              SET value = excluded.value, updated_at = now(), updated_by = excluded.updated_by",
         )
-        .bind(value)
+        .bind(&value)
         .bind(actor)
         .execute(&self.db)
         .await?;
+        self.record_audit(actor, "maintenance.update", "maintenance", value)
+            .await;
         Ok(cleaned)
     }
 
@@ -218,6 +316,8 @@ impl Admin {
             .execute(&self.db)
             .await?;
             *self.storage.write().unwrap_or_else(PoisonError::into_inner) = None;
+            self.record_audit(actor, "storage.update", "storage", json!({ "enabled": false }))
+                .await;
             return self.load_storage_view().await;
         }
 
@@ -278,6 +378,13 @@ impl Admin {
         .execute(&self.db)
         .await?;
 
+        self.record_audit(
+            actor,
+            "storage.update",
+            &bucket,
+            json!({ "enabled": true, "endpoint": endpoint, "region": region, "largest_file": largest_file }),
+        )
+        .await;
         *self.storage.write().unwrap_or_else(PoisonError::into_inner) = Some(StorageConfig {
             endpoint,
             region,
@@ -423,6 +530,13 @@ impl Admin {
             sign_out_everywhere(&mut tx, target).await?;
         }
         tx.commit().await?;
+        self.record_audit(
+            actor,
+            if suspended { "user.suspend" } else { "user.unsuspend" },
+            &target.to_string(),
+            json!({}),
+        )
+        .await;
         Ok(())
     }
 
@@ -439,6 +553,8 @@ impl Admin {
         let mut tx = self.db.begin().await?;
         sign_out_everywhere(&mut tx, target).await?;
         tx.commit().await?;
+        self.record_audit(actor, "user.sign_out", &target.to_string(), json!({}))
+            .await;
         Ok(())
     }
 
@@ -516,6 +632,13 @@ impl Admin {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.record_audit(
+            actor,
+            "staff.assign",
+            &target.to_string(),
+            json!({ "role": role.as_str() }),
+        )
+        .await;
 
         Ok(StaffMember {
             user_id: target.to_string(),
@@ -551,6 +674,8 @@ impl Admin {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
+        self.record_audit(actor, "staff.remove", &target.to_string(), json!({}))
+            .await;
         Ok(())
     }
 
@@ -576,6 +701,13 @@ impl Admin {
         let role = Role::parse(role_name).ok_or_else(|| AppError::invalid("invalid_role", "role"))?;
         set_workspace_role_permissions(&self.db, role, &permissions).await?;
         let updated = workspace_role_permissions(&self.db, role).await?;
+        self.record_audit(
+            actor,
+            "workspace.role.update",
+            role.as_str(),
+            json!({ "permissions": updated }),
+        )
+        .await;
         Ok(WorkspaceRoleInfo {
             role,
             permissions: updated,

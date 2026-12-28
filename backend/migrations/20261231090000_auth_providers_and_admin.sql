@@ -88,3 +88,15 @@ VALUES
     ('owner', 'manage_roles'),
     ('owner', 'delete_workspace')
 ON CONFLICT DO NOTHING;
+
+-- 7. Admin audit log for every privileged configuration or user/staff change.
+CREATE TABLE admin_audit_logs (
+    id uuid PRIMARY KEY,
+    actor_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    action text NOT NULL,
+    target text NOT NULL DEFAULT '',
+    details jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX admin_audit_logs_created ON admin_audit_logs (created_at DESC, id DESC);

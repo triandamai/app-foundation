@@ -110,29 +110,29 @@ pub async fn require_member(
 /// Checks membership AND that the member's role holds the required workspace permission.
 /// Outsiders still receive `not_found` so workspace ids cannot be probed.
 pub async fn require_workspace_permission(
-    db: &PgPool,
+    db: impl PgExecutor<'_>,
     user_id: Uuid,
     workspace_id: Uuid,
     permission: WorkspacePermission,
 ) -> Result<Role, AppError> {
-    let role: Option<Role> =
-        sqlx::query_scalar("SELECT role FROM memberships WHERE workspace_id = $1 AND user_id = $2")
-            .bind(workspace_id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
-    let role = role.ok_or(AppError::NotFound)?;
-    let allowed: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM workspace_role_permissions WHERE role = $1 AND permission = $2)",
+    let row: Option<(Role, bool)> = sqlx::query_as(
+        "SELECT m.role, EXISTS (
+             SELECT 1 FROM workspace_role_permissions p
+             WHERE p.role = m.role AND p.permission = $3
+         )
+         FROM memberships m
+         WHERE m.workspace_id = $1 AND m.user_id = $2",
     )
-    .bind(role)
+    .bind(workspace_id)
+    .bind(user_id)
     .bind(permission.as_str())
-    .fetch_one(db)
+    .fetch_optional(db)
     .await?;
-    if !allowed {
-        return Err(AppError::Forbidden);
+    match row {
+        None => Err(AppError::NotFound),
+        Some((_, false)) => Err(AppError::Forbidden),
+        Some((role, true)) => Ok(role),
     }
-    Ok(role)
 }
 
 pub async fn workspace_role_permissions(db: &PgPool, role: Role) -> Result<Vec<WorkspacePermission>, AppError> {

@@ -90,6 +90,7 @@ pub struct Config {
     pub google: Option<Google>,
     pub github: Option<GitHub>,
     pub storage: Option<Storage>,
+    pub admin_bootstrap_email: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -136,6 +137,7 @@ impl Config {
         let google = settings.google(environment);
         let github = settings.github(environment);
         let storage = settings.storage(environment);
+        let admin_bootstrap_email = settings.optional("ADMIN_BOOTSTRAP_EMAIL").map(|e| e.to_lowercase());
         if !settings.problems.is_empty() {
             return Err(ConfigError(settings.problems));
         }
@@ -150,6 +152,7 @@ impl Config {
             google,
             github,
             storage,
+            admin_bootstrap_email,
         })
     }
 }
@@ -164,6 +167,7 @@ impl fmt::Debug for Config {
             .field("google", &self.google.is_some())
             .field("github", &self.github.is_some())
             .field("storage", &self.storage.is_some())
+            .field("admin_bootstrap_email", &self.admin_bootstrap_email.is_some())
             .finish_non_exhaustive()
     }
 }

@@ -31,6 +31,7 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct AppState {
     pub db: PgPool,
     pub auth: Arc<dyn Authenticate>,
+    pub accounts: Arc<Accounts>,
     pub admin: Admin,
     pub features: Arc<HashMap<&'static str, Box<dyn Feature>>>,
     pub timeout: Duration,
@@ -82,12 +83,13 @@ impl AppState {
             github,
             storage,
         } = services;
+        // Validate initial storage settings at startup if provided.
+        if let Some(settings) = &storage {
+            let _ = Storage::new(settings)?;
+        }
         let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret, google, github)?;
-        let admin = Admin::new(db.clone(), accounts.registry(), storage.clone());
-        let files = match &storage {
-            Some(settings) => Files::new(db.clone(), Storage::new(settings)?, settings, WITH_FILES),
-            None => Files::without_storage(db.clone(), WITH_FILES),
-        };
+        let admin = Admin::new(db.clone(), accounts.registry(), storage);
+        let files = Files::with_shared_storage(db.clone(), admin.storage_handle(), WITH_FILES);
         let mut features: Vec<Box<dyn Feature>> = vec![
             Box::new(accounts.clone()),
             Box::new(Workspaces::new(db.clone(), redis, mailer)),
@@ -112,9 +114,11 @@ impl AppState {
                 "two features are called {name}"
             );
         }
+        let accounts = Arc::new(accounts);
         Ok(Self {
             db,
-            auth: Arc::new(accounts),
+            auth: accounts.clone(),
+            accounts,
             admin,
             features: Arc::new(by_name),
             timeout: REQUEST_TIMEOUT,

@@ -1,4 +1,4 @@
-use foundation_auth::{Role, require_member};
+use foundation_auth::{WorkspacePermission, require_workspace_permission};
 use foundation_core::changes::{self, Change};
 use foundation_core::{AppError, RequestContext, once, parse_id};
 use foundation_proto::notes::*;
@@ -59,7 +59,7 @@ async fn record(tx: &mut PgConnection, row: &NoteRow) -> Result<(), AppError> {
 /// A note this person may change. To anyone else it doesn't exist.
 async fn find_mine(tx: &mut PgConnection, me: Uuid, id: &str) -> Result<NoteRow, AppError> {
     let row = repo::lock(&mut *tx, parse_id(id)?).await?;
-    require_member(tx, me, row.workspace_id, Role::Member).await?;
+    require_workspace_permission(tx, me, row.workspace_id, WorkspacePermission::WriteData).await?;
     Ok(row)
 }
 
@@ -84,7 +84,7 @@ impl NotesHandler for Notes {
         check_body(request.body.as_deref())?;
         let workspace_id = parse_id(&request.workspace_id)?;
         once(&self.db, ctx, async |tx| {
-            require_member(&mut *tx, me, workspace_id, Role::Member).await?;
+            require_workspace_permission(&mut *tx, me, workspace_id, WorkspacePermission::WriteData).await?;
             if let Some(row) = repo::insert(
                 &mut *tx,
                 id,
@@ -163,7 +163,7 @@ impl NotesHandler for Notes {
 
     async fn get(&self, ctx: &RequestContext, request: GetNotes) -> Result<NoteList, AppError> {
         let (me, workspace_id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        require_member(&self.db, me, workspace_id, Role::Member).await?;
+        require_workspace_permission(&self.db, me, workspace_id, WorkspacePermission::ReadData).await?;
         if request.ids.len() > PAGE {
             return Err(AppError::invalid("too_many", "ids"));
         }
@@ -177,7 +177,7 @@ impl NotesHandler for Notes {
 
     async fn list(&self, ctx: &RequestContext, request: ListNotes) -> Result<NoteList, AppError> {
         let (me, workspace_id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        require_member(&self.db, me, workspace_id, Role::Member).await?;
+        require_workspace_permission(&self.db, me, workspace_id, WorkspacePermission::ReadData).await?;
         let after = request.after_id.as_deref().map(parse_id).transpose()?;
         let search = request
             .search

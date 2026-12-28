@@ -12,6 +12,7 @@ workspace = true
 axum.workspace = true
 foundation-auth.workspace = true
 foundation-core.workspace = true
+foundation-proto.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

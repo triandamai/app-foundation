@@ -18,7 +18,7 @@ const LARGEST_BODY: usize = 1024 * 1024;
 struct RequestId(Uuid);
 
 pub fn router(state: AppState) -> Router {
-    let admin = foundation_admin::router(state.admin.clone(), state.auth.clone());
+    let admin = foundation_admin::router(state.admin.clone(), state.accounts.clone(), state.auth.clone());
     Router::new()
         .route("/healthz", get(health))
         .route("/api/{feature}/{method}", post(call))
