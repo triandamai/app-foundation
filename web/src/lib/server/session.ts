@@ -2,6 +2,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { SERVER_URL } from '$app/env/private';
 import type { Cookies } from '@sveltejs/kit';
 import { RefreshRequestSchema, SessionSchema } from '$proto/accounts_pb.ts';
+import { AdminMeRequestSchema, AdminMeSchema } from '$proto/admin_pb.ts';
 import { ErrorBodySchema } from '$proto/common_pb.ts';
 import { PROTOBUF } from '../api/client.ts';
 
@@ -148,84 +149,25 @@ export async function forward(visit: Visit, request: Request, feature: string, m
 	}
 }
 
-const jsonRefuse = (status: number, key: string) =>
-	new Response(JSON.stringify({ key, details: '' }), {
-		status,
-		headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-	});
-
-/** Returns the signed-in user's admin profile if they are admin staff, otherwise null. */
+/** Returns the signed-in user's admin profile via /api/admin/Me if they are admin staff, otherwise null. */
 export async function fetchAdminMe(
 	visit: Visit,
 	patience = 2_000,
-): Promise<{ user_id: string; role: string; permissions: string[] } | null> {
+): Promise<{ userId: string; role: string; permissions: string[] } | null> {
 	try {
 		let access = await token(visit);
 		if (typeof access === 'string') return null;
-		const call = (bearer: string) =>
-			visit.fetch(`${SERVER_URL}/admin/me`, {
-				headers: { authorization: `Bearer ${bearer}` },
-				signal: AbortSignal.timeout(patience),
-			});
-		let response = await call(access.token);
+		const body = toBinary(AdminMeRequestSchema, create(AdminMeRequestSchema, {}));
+		let response = await send(visit, 'admin/Me', body, access.token, null, patience);
 		if (response.status === 401) {
 			access = await token(visit, true);
 			if (typeof access === 'string') return null;
-			response = await call(access.token);
+			response = await send(visit, 'admin/Me', body, access.token, null, patience);
 		}
 		if (!response.ok) return null;
-		return (await response.json()) as { user_id: string; role: string; permissions: string[] };
+		const me = fromBinary(AdminMeSchema, new Uint8Array(await response.arrayBuffer()));
+		return { userId: me.userId, role: me.role, permissions: [...me.permissions] };
 	} catch {
 		return null;
-	}
-}
-
-/** Proxies an authenticated JSON admin request from the browser to the backend /admin/* routes. */
-export async function forwardAdmin(visit: Visit, request: Request, path: string, search = ''): Promise<Response> {
-	const site = request.headers.get('sec-fetch-site');
-	if (site && site !== 'same-origin') return jsonRefuse(403, 'forbidden');
-	if (!/^[a-z0-9/_-]+$/i.test(path)) return jsonRefuse(404, 'not_found');
-	const method = request.method.toUpperCase();
-	if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) return jsonRefuse(405, 'invalid');
-	const hasBody = method === 'POST' || method === 'PUT';
-	if (hasBody && Number(request.headers.get('content-length')) > LARGEST) return jsonRefuse(413, 'too_large');
-	const body = hasBody ? await request.text() : undefined;
-
-	const call = (bearer: string) => {
-		const headers: Record<string, string> = { authorization: `Bearer ${bearer}` };
-		if (hasBody && body) headers['content-type'] = 'application/json';
-		return visit.fetch(`${SERVER_URL}/admin/${path}${search}`, {
-			method,
-			headers,
-			body: hasBody && body ? body : undefined,
-			signal: AbortSignal.timeout(10_000),
-		});
-	};
-
-	try {
-		let access = await token(visit);
-		if (access === 'offline') return jsonRefuse(503, 'offline');
-		if (access === 'signed out') return jsonRefuse(401, 'signed_out');
-		let response = await call(access.token);
-		if (response.status === 401) {
-			access = await token(visit, true);
-			if (access === 'offline') return jsonRefuse(503, 'offline');
-			if (access === 'signed out') {
-				forget(visit);
-				return jsonRefuse(401, 'signed_out');
-			}
-			response = await call(access.token);
-		}
-		if (response.status === 204) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-		const text = await response.text();
-		return new Response(text, {
-			status: response.status,
-			headers: {
-				'content-type': response.headers.get('content-type') ?? 'application/json',
-				'cache-control': 'no-store',
-			},
-		});
-	} catch {
-		return jsonRefuse(503, 'offline');
 	}
 }

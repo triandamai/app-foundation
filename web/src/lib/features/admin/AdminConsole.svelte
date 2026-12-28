@@ -1,5 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type {
+		AdminProvider,
+		AdminRoleInfo,
+		AdminUser,
+		AuditLogEntry,
+		MaintenanceState,
+		StaffMember,
+		StorageConfig,
+		WorkspaceRole,
+	} from '$proto/admin_pb.ts';
+	import { api } from '#lib/api/services.ts';
 	import { Task } from '#lib/api/task.svelte.ts';
 	import { APP_NAME } from '#lib/app.ts';
 	import { useI18n } from '#lib/i18n/index.ts';
@@ -19,23 +30,15 @@
 	import {
 		ADMIN_ROLES,
 		WORKSPACE_PERMISSIONS,
-		adminApi,
-		type AdminMe,
+		parseConfigJson,
+		type AdminProfile,
 		type AdminRole,
-		type AdminRoleInfo,
-		type AdminUser,
-		type AuditLogEntry,
-		type MaintenanceState,
-		type ProviderSummary,
-		type StaffMember,
-		type StorageConfigView,
 		type WorkspacePermission,
-		type WorkspaceRoleInfo,
 	} from './api.ts';
 
 	type Section = 'providers' | 'maintenance' | 'storage' | 'users' | 'staff' | 'workspaceRoles' | 'audit';
 
-	let { me }: { me: AdminMe } = $props();
+	let { me }: { me: AdminProfile } = $props();
 	const i18n = useI18n();
 	const words = $derived(i18n.words.admin);
 	const task = new Task<string>();
@@ -45,25 +48,29 @@
 	let toast = $state<string | null>(null);
 
 	// Auth providers state
-	let providers = $state<ProviderSummary[]>([]);
+	let providers = $state<AdminProvider[]>([]);
 	let editingProvider = $state<string | null>(null);
 	let providerClientId = $state('');
 	let providerClientSecret = $state('');
 	let providerWebsiteUrl = $state('');
 
 	// Maintenance state
-	let maintenance = $state<MaintenanceState>({ enabled: false, message: '', allow_admins: true });
+	let maintenance = $state<Pick<MaintenanceState, 'enabled' | 'message' | 'allowAdmins'>>({
+		enabled: false,
+		message: '',
+		allowAdmins: true,
+	});
 
 	// Storage state
-	let storage = $state<StorageConfigView>({
+	let storage = $state<Pick<StorageConfig, 'enabled' | 'endpoint' | 'region' | 'bucket' | 'accessKey' | 'hasSecretKey' | 'largestFile' | 'largestWorkspace'>>({
 		enabled: false,
 		endpoint: '',
 		region: 'us-east-1',
 		bucket: '',
-		access_key: '',
-		has_secret_key: false,
-		largest_file: 25 * 1024 * 1024,
-		largest_workspace: 500 * 1024 * 1024,
+		accessKey: '',
+		hasSecretKey: false,
+		largestFile: BigInt(25 * 1024 * 1024),
+		largestWorkspace: BigInt(500 * 1024 * 1024),
 	});
 	let storageSecretKey = $state('');
 	let storageLargestFile = $state('');
@@ -80,7 +87,7 @@
 	let assignRole = $state<AdminRole>('support');
 
 	// Workspace RBAC state
-	let workspaceRoles = $state<WorkspaceRoleInfo[]>([]);
+	let workspaceRoles = $state<WorkspaceRole[]>([]);
 
 	// Audit logs state
 	let auditLogs = $state<AuditLogEntry[]>([]);
@@ -107,24 +114,36 @@
 		task.forget();
 		await task.run(`load:${target}`, async () => {
 			if (target === 'providers') {
-				providers = await adminApi.listProviders();
+				providers = (await api.admin.listProviders({})).providers;
 			} else if (target === 'maintenance') {
-				maintenance = await adminApi.getMaintenance();
+				const m = await api.admin.getMaintenance({});
+				maintenance = { enabled: m.enabled, message: m.message, allowAdmins: m.allowAdmins };
 			} else if (target === 'storage') {
-				storage = await adminApi.getStorage();
+				const s = await api.admin.getStorage({});
+				storage = {
+					enabled: s.enabled,
+					endpoint: s.endpoint,
+					region: s.region,
+					bucket: s.bucket,
+					accessKey: s.accessKey,
+					hasSecretKey: s.hasSecretKey,
+					largestFile: s.largestFile,
+					largestWorkspace: s.largestWorkspace,
+				};
 				storageSecretKey = '';
-				storageLargestFile = String(storage.largest_file);
-				storageLargestWorkspace = String(storage.largest_workspace);
+				storageLargestFile = String(s.largestFile);
+				storageLargestWorkspace = String(s.largestWorkspace);
 			} else if (target === 'users') {
-				users = await adminApi.listUsers(userQuery);
+				const q = userQuery.trim();
+				users = (await api.admin.listUsers({ query: q || undefined, limit: 50n, offset: 0n })).users;
 			} else if (target === 'staff') {
-				const [s, r] = await Promise.all([adminApi.listStaff(), adminApi.listAdminRoles()]);
-				staff = s;
-				adminRoles = r;
+				const [s, r] = await Promise.all([api.admin.listStaff({}), api.admin.listAdminRoles({})]);
+				staff = s.staff;
+				adminRoles = r.roles;
 			} else if (target === 'workspaceRoles') {
-				workspaceRoles = await adminApi.listWorkspaceRoles();
+				workspaceRoles = (await api.admin.listWorkspaceRoles({})).roles;
 			} else if (target === 'audit') {
-				auditLogs = await adminApi.listAuditLogs(50);
+				auditLogs = (await api.admin.listAuditLogs({ limit: 50n, offset: 0n })).logs;
 			}
 		});
 	}
@@ -143,30 +162,34 @@
 		void loadSection(next);
 	}
 
-	function openProviderConfig(provider: ProviderSummary) {
+	function openProviderConfig(provider: AdminProvider) {
 		editingProvider = provider.id;
-		const cfg = provider.config ?? {};
+		const cfg = parseConfigJson(provider.configJson);
 		providerClientId = typeof cfg.client_id === 'string' ? cfg.client_id : '';
 		providerClientSecret = '';
 		providerWebsiteUrl = typeof cfg.website_url === 'string' ? cfg.website_url : '';
 	}
 
-	async function toggleProvider(provider: ProviderSummary, enabled: boolean) {
+	async function toggleProvider(provider: AdminProvider, enabled: boolean) {
 		await task.run(`provider:${provider.id}`, async () => {
-			const updated = await adminApi.updateProvider(provider.id, enabled);
+			const updated = await api.admin.updateProvider({ id: provider.id, enabled });
 			providers = providers.map((p) => (p.id === updated.id ? updated : p));
 			notifySaved();
 		});
 	}
 
-	async function saveProviderConfig(provider: ProviderSummary) {
+	async function saveProviderConfig(provider: AdminProvider) {
 		const config: Record<string, unknown> = {
 			client_id: providerClientId.trim(),
 			website_url: providerWebsiteUrl.trim(),
 		};
 		if (providerClientSecret.trim()) config.client_secret = providerClientSecret.trim();
 		await task.run(`provider-cfg:${provider.id}`, async () => {
-			const updated = await adminApi.updateProvider(provider.id, provider.enabled, config);
+			const updated = await api.admin.updateProvider({
+				id: provider.id,
+				enabled: provider.enabled,
+				configJson: JSON.stringify(config),
+			});
 			providers = providers.map((p) => (p.id === updated.id ? updated : p));
 			editingProvider = null;
 			notifySaved();
@@ -175,7 +198,8 @@
 
 	async function saveMaintenance() {
 		await task.run('maintenance', async () => {
-			maintenance = await adminApi.setMaintenance(maintenance);
+			const m = await api.admin.setMaintenance(maintenance);
+			maintenance = { enabled: m.enabled, message: m.message, allowAdmins: m.allowAdmins };
 			notifySaved();
 		});
 	}
@@ -184,19 +208,30 @@
 		const largestFile = Number(storageLargestFile);
 		const largestWorkspace = Number(storageLargestWorkspace);
 		await task.run('storage', async () => {
-			storage = await adminApi.setStorage({
+			const s = await api.admin.setStorage({
 				enabled: storage.enabled,
 				endpoint: storage.endpoint.trim(),
 				region: storage.region.trim(),
 				bucket: storage.bucket.trim(),
-				access_key: storage.access_key.trim(),
-				secret_key: storageSecretKey.trim() || undefined,
-				largest_file: Number.isFinite(largestFile) && largestFile > 0 ? largestFile : undefined,
-				largest_workspace: Number.isFinite(largestWorkspace) && largestWorkspace > 0 ? largestWorkspace : undefined,
+				accessKey: storage.accessKey.trim(),
+				secretKey: storageSecretKey.trim() || undefined,
+				largestFile: Number.isFinite(largestFile) && largestFile > 0 ? BigInt(Math.floor(largestFile)) : undefined,
+				largestWorkspace:
+					Number.isFinite(largestWorkspace) && largestWorkspace > 0 ? BigInt(Math.floor(largestWorkspace)) : undefined,
 			});
+			storage = {
+				enabled: s.enabled,
+				endpoint: s.endpoint,
+				region: s.region,
+				bucket: s.bucket,
+				accessKey: s.accessKey,
+				hasSecretKey: s.hasSecretKey,
+				largestFile: s.largestFile,
+				largestWorkspace: s.largestWorkspace,
+			};
 			storageSecretKey = '';
-			storageLargestFile = String(storage.largest_file);
-			storageLargestWorkspace = String(storage.largest_workspace);
+			storageLargestFile = String(s.largestFile);
+			storageLargestWorkspace = String(s.largestWorkspace);
 			notifySaved();
 		});
 	}
@@ -204,9 +239,9 @@
 	async function toggleSuspend(user: AdminUser) {
 		await task.run(`user:${user.id}`, async () => {
 			if (user.suspended) {
-				await adminApi.unsuspendUser(user.id);
+				await api.admin.unsuspendUser({ userId: user.id });
 			} else {
-				await adminApi.suspendUser(user.id);
+				await api.admin.suspendUser({ userId: user.id });
 			}
 			users = users.map((u) => (u.id === user.id ? { ...u, suspended: !user.suspended } : u));
 			notifySaved();
@@ -215,7 +250,7 @@
 
 	async function forceSignOut(user: AdminUser) {
 		await task.run(`signout:${user.id}`, async () => {
-			await adminApi.signOutUser(user.id);
+			await api.admin.signOutUser({ userId: user.id });
 			notifySaved();
 		});
 	}
@@ -223,17 +258,17 @@
 	async function assignStaffMember() {
 		if (!assignUserId.trim()) return;
 		await task.run('staff:assign', async () => {
-			await adminApi.assignStaff(assignUserId.trim(), assignRole);
+			await api.admin.assignStaff({ userId: assignUserId.trim(), role: assignRole });
 			assignUserId = '';
-			staff = await adminApi.listStaff();
+			staff = (await api.admin.listStaff({})).staff;
 			notifySaved();
 		});
 	}
 
 	async function removeStaffMember(member: StaffMember) {
-		await task.run(`staff:remove:${member.user_id}`, async () => {
-			await adminApi.removeStaff(member.user_id);
-			staff = staff.filter((s) => s.user_id !== member.user_id);
+		await task.run(`staff:remove:${member.userId}`, async () => {
+			await api.admin.removeStaff({ userId: member.userId });
+			staff = staff.filter((s) => s.userId !== member.userId);
 			notifySaved();
 		});
 	}
@@ -249,15 +284,15 @@
 		});
 	}
 
-	async function saveWorkspaceRole(entry: WorkspaceRoleInfo) {
+	async function saveWorkspaceRole(entry: WorkspaceRole) {
 		await task.run(`wsrole:${entry.role}`, async () => {
-			const updated = await adminApi.updateWorkspaceRole(entry.role, entry.permissions);
+			const updated = await api.admin.updateWorkspaceRole({ role: entry.role, permissions: entry.permissions });
 			workspaceRoles = workspaceRoles.map((r) => (r.role === updated.role ? updated : r));
 			notifySaved();
 		});
 	}
 
-	const formatTime = (ms: number) => new Date(ms).toLocaleString();
+	const formatTime = (ms: bigint) => new Date(Number(ms)).toLocaleString();
 </script>
 
 <svelte:head><title>{words.title} – {APP_NAME}</title></svelte:head>
@@ -282,7 +317,7 @@
 			<Card title={words.providers.title}>
 				{#each providers as provider (provider.id)}
 					<Row
-						title={provider.display_name}
+						title={provider.displayName}
 						detail={`${provider.id} · ${provider.configured ? words.configured : words.notConfigured}`}
 					>
 						{#snippet end()}
@@ -296,7 +331,7 @@
 									/>
 								{/if}
 								<Choice
-									label={provider.display_name}
+									label={provider.displayName}
 									value={provider.enabled ? 'on' : 'off'}
 									options={[
 										{ value: 'on', text: words.enabled },
@@ -353,12 +388,12 @@
 						<span class="label">{words.maintenance.allowAdmins}</span>
 						<Choice
 							label={words.maintenance.allowAdmins}
-							value={maintenance.allow_admins ? 'on' : 'off'}
+							value={maintenance.allowAdmins ? 'on' : 'off'}
 							options={[
 								{ value: 'on', text: words.enabled },
 								{ value: 'off', text: words.disabled },
 							]}
-							onchange={(val) => (maintenance = { ...maintenance, allow_admins: val === 'on' })}
+							onchange={(val) => (maintenance = { ...maintenance, allowAdmins: val === 'on' })}
 						/>
 					</div>
 					<Actions>
@@ -384,11 +419,11 @@
 					<Field label={words.storage.endpoint} bind:value={storage.endpoint} />
 					<Field label={words.storage.region} bind:value={storage.region} />
 					<Field label={words.storage.bucket} bind:value={storage.bucket} />
-					<Field label={words.storage.accessKey} bind:value={storage.access_key} />
+					<Field label={words.storage.accessKey} bind:value={storage.accessKey} />
 					<Field
 						label={words.storage.secretKey}
 						kind="new-password"
-						hint={storage.has_secret_key ? words.storage.secretKeyHint : undefined}
+						hint={storage.hasSecretKey ? words.storage.secretKeyHint : undefined}
 						bind:value={storageSecretKey}
 					/>
 					<Field label={words.storage.largestFile} bind:value={storageLargestFile} />
@@ -409,7 +444,7 @@
 					{#each users as user (user.id)}
 						<Row
 							title={user.name || user.email}
-							detail={`${user.email} · ${words.users.workspaces(user.workspace_count)}`}
+							detail={`${user.email} · ${words.users.workspaces(Number(user.workspaceCount))}`}
 						>
 							{#snippet end()}
 								<div class="row-controls">
@@ -442,7 +477,7 @@
 				{#if staff.length === 0}
 					<Empty icon="shield" title={words.staff.empty} />
 				{:else}
-					{#each staff as member (member.user_id)}
+					{#each staff as member (member.userId)}
 						<Row title={member.name || member.email} detail={member.email}>
 							{#snippet end()}
 								<div class="row-controls">
@@ -451,7 +486,7 @@
 										<Button
 											text={words.staff.remove}
 											variant="danger"
-											busy={task.busy === `staff:remove:${member.user_id}`}
+											busy={task.busy === `staff:remove:${member.userId}`}
 											onclick={() => void removeStaffMember(member)}
 										/>
 									{/if}
@@ -529,7 +564,7 @@
 					{#each auditLogs as entry (entry.id)}
 						<Row
 							title={`${entry.action}${entry.target ? ` · ${entry.target}` : ''}`}
-							detail={`${entry.actor_email} · ${formatTime(entry.created_at_ms)}`}
+							detail={`${entry.actorEmail} · ${formatTime(entry.createdAtMs)}`}
 						/>
 					{/each}
 				{/if}

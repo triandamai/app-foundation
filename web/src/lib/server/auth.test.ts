@@ -1,11 +1,23 @@
+import { create, toBinary, type DescMessage, type MessageInitShape } from '@bufbuild/protobuf';
 import { expect, test } from 'vitest';
+import {
+	OAuthConfirmedSchema,
+	OAuthPageSchema,
+	OAuthSessionSchema,
+	PublicMaintenanceSchema,
+	PublicProviderListSchema,
+} from '$proto/admin_pb.ts';
+import { ErrorBodySchema } from '$proto/common_pb.ts';
 import { fetchMaintenance, fetchProviders, finishGithub, startGithub, summarizeProviders } from './auth.ts';
 
-function browser(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+const reply = <S extends DescMessage>(schema: S, value: MessageInitShape<S>, status = 200) =>
+	new Response(toBinary(schema, create(schema, value)) as BodyInit, { status });
+
+function browser(handler: (method: string) => Response) {
 	const jar = new Map<string, string>();
 	const visit = {
 		url: new URL('https://example.com/github'),
-		fetch: ((url: string, init?: RequestInit) => Promise.resolve(handler(url, init))) as typeof fetch,
+		fetch: ((url: string) => Promise.resolve(handler(url.split('/').at(-1)!))) as typeof fetch,
 		cookies: {
 			get: (name: string) => jar.get(name),
 			set: (name: string, value: string) => void jar.set(name, value),
@@ -30,14 +42,14 @@ test('summarizeProviders maps active provider ids to sign-in flags', () => {
 	});
 });
 
-test('fetchProviders reads /auth/providers and falls back safely when offline', async () => {
-	const online = browser((url) => {
-		if (url.endsWith('/auth/providers')) {
-			return Response.json({
+test('fetchProviders reads /api/admin/ListPublicProviders and falls back safely when offline', async () => {
+	const online = browser((method) => {
+		if (method === 'ListPublicProviders') {
+			return reply(PublicProviderListSchema, {
 				providers: [
-					{ id: 'email_code', display_name: 'Email code', kind: 'credentials' },
-					{ id: 'google', display_name: 'Google', kind: 'oauth' },
-					{ id: 'github', display_name: 'GitHub', kind: 'oauth' },
+					{ id: 'email_code', displayName: 'Email code', kind: 'credentials', page: '' },
+					{ id: 'google', displayName: 'Google', kind: 'oauth', page: '/google' },
+					{ id: 'github', displayName: 'GitHub', kind: 'oauth', page: '/github' },
 				],
 			});
 		}
@@ -61,8 +73,8 @@ test('fetchProviders reads /auth/providers and falls back safely when offline', 
 	});
 });
 
-test('fetchMaintenance reads /admin/status and defaults to off when unreachable', async () => {
-	const active = browser(() => Response.json({ enabled: true, message: 'Upgrading database' }));
+test('fetchMaintenance reads /api/admin/Status and defaults to off when unreachable', async () => {
+	const active = browser(() => reply(PublicMaintenanceSchema, { enabled: true, message: 'Upgrading database' }));
 	expect(await fetchMaintenance(active.visit)).toEqual({ enabled: true, message: 'Upgrading database' });
 
 	const offline = browser(() => {
@@ -71,18 +83,18 @@ test('fetchMaintenance reads /admin/status and defaults to off when unreachable'
 	expect(await fetchMaintenance(offline.visit)).toEqual({ enabled: false, message: '' });
 });
 
-test('GitHub OAuth flow sets session cookies and clears the trip cookie', async () => {
+test('GitHub OAuth Protobuf RPC flow sets session cookies and clears the trip cookie', async () => {
 	const called: string[] = [];
-	const { jar, visit } = browser((url) => {
-		const path = new URL(url).pathname;
-		called.push(path);
-		if (path === '/auth/oauth/github/start') return Response.json({ url: 'https://github.example/authorize' });
-		if (path === '/auth/oauth/github/confirm') return Response.json({ code: 'exchange-code' });
-		if (path === '/auth/oauth/github/sign-in') {
-			return Response.json({
-				access_token: 'acc-1',
-				refresh_token: 'ref-1',
-				access_expires_at_ms: Date.now() + 900_000,
+	const { jar, visit } = browser((method) => {
+		called.push(method);
+		if (method === 'StartOAuth') return reply(OAuthPageSchema, { url: 'https://github.example/authorize' });
+		if (method === 'ConfirmOAuth') return reply(OAuthConfirmedSchema, { code: 'exchange-code' });
+		if (method === 'SignInWithOAuth') {
+			return reply(OAuthSessionSchema, {
+				accessToken: 'acc-1',
+				refreshToken: 'ref-1',
+				deviceId: 'dev-1',
+				accessExpiresAtMs: BigInt(Date.now() + 900_000),
 			});
 		}
 		return new Response(null, { status: 404 });
@@ -94,19 +106,23 @@ test('GitHub OAuth flow sets session cookies and clears the trip cookie', async 
 
 	const finished = await finishGithub(visit, new URLSearchParams(`state=${state}&code=gh-code`), 'Chrome');
 	expect(finished.headers.get('location')).toBe('/notes');
-	expect(called).toEqual(['/auth/oauth/github/start', '/auth/oauth/github/confirm', '/auth/oauth/github/sign-in']);
+	expect(called).toEqual(['StartOAuth', 'ConfirmOAuth', 'SignInWithOAuth']);
 	expect(Object.fromEntries(jar)).toEqual({ access: 'acc-1', refresh: 'ref-1' });
 });
 
-test('GitHub OAuth rejects mismatched state and propagates backend error keys', async () => {
-	const { visit } = browser((url) => {
-		const path = new URL(url).pathname;
-		if (path === '/auth/oauth/github/start') return Response.json({ url: 'https://github.example/authorize' });
-		if (path === '/auth/oauth/github/confirm') return Response.json({ key: 'provider_disabled' }, { status: 403 });
+test('GitHub OAuth rejects mismatched state and propagates Protobuf ErrorBody keys', async () => {
+	const { jar, visit } = browser((method) => {
+		if (method === 'StartOAuth') return reply(OAuthPageSchema, { url: 'https://github.example/authorize' });
+		if (method === 'ConfirmOAuth') return reply(ErrorBodySchema, { key: 'provider_disabled' }, 403);
 		return new Response(null, { status: 404 });
 	});
 
 	await startGithub(visit, new URLSearchParams());
 	const bad = await finishGithub(visit, new URLSearchParams('state=wrong&code=gh-code'), 'Chrome');
 	expect(bad.headers.get('location')).toBe('/sign-in?problem=github_failed');
+
+	await startGithub(visit, new URLSearchParams());
+	const state = (JSON.parse(jar.get('github')!) as { state: string }).state;
+	const disabled = await finishGithub(visit, new URLSearchParams(`state=${state}&code=gh-code`), 'Chrome');
+	expect(disabled.headers.get('location')).toBe('/sign-in?problem=provider_disabled');
 });
