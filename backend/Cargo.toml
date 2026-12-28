@@ -12,6 +12,7 @@ publish = false
 unsafe_code = "forbid"
 
 [workspace.dependencies]
+foundation-admin = { path = "features/admin" }
 foundation-auth = { path = "crates/auth" }
 foundation-core = { path = "crates/core" }
 foundation-files = { path = "features/files" }

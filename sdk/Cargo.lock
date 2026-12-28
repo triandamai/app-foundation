@@ -813,6 +813,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "foundation-admin"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "foundation-auth",
+ "foundation-core",
+ "foundation-proto",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "foundation-auth"
 version = "0.1.0"
 dependencies = [
@@ -1002,6 +1017,7 @@ dependencies = [
  "async-trait",
  "axum",
  "dotenvy",
+ "foundation-admin",
  "foundation-auth",
  "foundation-core",
  "foundation-files",

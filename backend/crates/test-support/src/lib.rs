@@ -76,6 +76,7 @@ pub struct Setup {
     pub migrated: bool,
     /// Signing in with Google is set up, with the stand-in from `infra/google`.
     pub google: bool,
+    pub github: Option<config::GitHub>,
     pub storage: Option<config::Storage>,
 }
 
@@ -89,6 +90,7 @@ impl Default for Setup {
             redis_down: false,
             migrated: true,
             google: true,
+            github: None,
             storage: Some(storage_settings()),
         }
     }
@@ -146,6 +148,7 @@ pub async fn app_with(setup: Setup) -> TestApp {
             auth_url: "http://127.0.0.1:8096/auth".into(),
             token_url: "http://127.0.0.1:8096/token".into(),
         }),
+        github: setup.github,
         storage: setup.storage,
     };
     let mut features = setup.features;
@@ -183,11 +186,49 @@ impl Answer {
     pub fn key(&self) -> String {
         self.error().key
     }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::from_slice(&self.body).expect("a JSON body")
+    }
 }
 
 impl TestApp {
     pub async fn get(&self, path: &str) -> Answer {
         self.send(Request::get(path).body(Body::empty())).await
+    }
+
+    pub async fn json_request(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<serde_json::Value>,
+    ) -> Answer {
+        let mut req = Request::builder().method(method).uri(path);
+        if let Some(token) = token {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        let body = match body {
+            Some(val) => {
+                req = req.header("content-type", "application/json");
+                Body::from(serde_json::to_vec(&val).expect("json"))
+            }
+            None => Body::empty(),
+        };
+        self.send(req.body(body)).await
+    }
+
+    pub async fn make_admin(&self, user_id: &str, role: &str) {
+        let id: Uuid = user_id.parse().expect("valid user id");
+        sqlx::query(
+            "INSERT INTO admin_staff (user_id, role) VALUES ($1, $2::admin_role)
+             ON CONFLICT (user_id) DO UPDATE SET role = excluded.role",
+        )
+        .bind(id)
+        .bind(role)
+        .execute(&self.db)
+        .await
+        .expect("assign admin staff");
     }
 
     pub async fn post(&self, path: &str, token: Option<&str>, body: Vec<u8>) -> Answer {

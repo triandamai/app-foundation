@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use foundation_auth::{Role, create_workspace, require_member};
+use foundation_auth::{Role, WorkspacePermission, create_workspace, require_member, require_workspace_permission};
 use foundation_core::{AppError, Limiter, Redis, RequestContext, once, outbox, parse_id};
 use foundation_mail::{Mailer, clean_address};
 use foundation_proto::workspaces::{self as proto, *};
@@ -137,7 +137,7 @@ impl WorkspacesHandler for Workspaces {
     async fn rename(&self, ctx: &RequestContext, request: RenameRequest) -> Result<Workspace, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
         once(&self.db, ctx, async |tx| {
-            require_member(&mut *tx, me, id, Role::Admin).await?;
+            require_workspace_permission(&mut *tx, me, id, WorkspacePermission::ManageWorkspace).await?;
             repo::rename(&mut *tx, id, clean_name(&request.name)?).await?;
             outbox::signal_members(&mut *tx, id).await?;
             Ok(workspace(repo::find(tx, id, me).await?))
@@ -147,7 +147,7 @@ impl WorkspacesHandler for Workspaces {
 
     async fn members(&self, ctx: &RequestContext, request: MembersRequest) -> Result<MemberList, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        let role = require_member(&self.db, me, id, Role::Member).await?;
+        let role = require_workspace_permission(&self.db, me, id, WorkspacePermission::ReadData).await?;
         let items = repo::members(&self.db, id).await?;
         let invitations = if role >= Role::Admin {
             repo::invitations_of(&self.db, id).await?
@@ -162,7 +162,7 @@ impl WorkspacesHandler for Workspaces {
 
     async fn invite(&self, ctx: &RequestContext, request: InviteRequest) -> Result<Invitation, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        let mine = require_member(&self.db, me, id, Role::Admin).await?;
+        let mine = require_workspace_permission(&self.db, me, id, WorkspacePermission::ManageInvitations).await?;
         let role = role_in(request.role())?;
         let address = clean_address(&request.email).ok_or(AppError::invalid("invalid_email", "email"))?;
         if role > mine {
@@ -206,7 +206,7 @@ impl WorkspacesHandler for Workspaces {
         request: CancelInvitationRequest,
     ) -> Result<Done, AppError> {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
-        require_member(&self.db, me, id, Role::Admin).await?;
+        require_workspace_permission(&self.db, me, id, WorkspacePermission::ManageInvitations).await?;
         repo::cancel_invitation(&self.db, id, parse_id(&request.invitation_id)?).await?;
         Ok(Done {})
     }
@@ -238,7 +238,7 @@ impl WorkspacesHandler for Workspaces {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
         once(&self.db, ctx, async |tx| {
             repo::lock(&mut *tx, id).await?;
-            let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
+            let mine = require_workspace_permission(&mut *tx, me, id, WorkspacePermission::ManageMembers).await?;
             let role = role_in(request.role())?;
             let whom = parse_id(&request.user_id)?;
             let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
@@ -259,7 +259,7 @@ impl WorkspacesHandler for Workspaces {
         let (me, id) = (ctx.user()?.user_id, parse_id(&request.workspace_id)?);
         once(&self.db, ctx, async |tx| {
             repo::lock(&mut *tx, id).await?;
-            let mine = require_member(&mut *tx, me, id, Role::Admin).await?;
+            let mine = require_workspace_permission(&mut *tx, me, id, WorkspacePermission::ManageMembers).await?;
             let whom = parse_id(&request.user_id)?;
             let theirs = require_member(&mut *tx, whom, id, Role::Member).await?;
             if theirs > mine {

@@ -34,6 +34,9 @@ pub enum AppError {
     /// Something the server needs is unreachable. The same request may work in a moment.
     #[error("try again")]
     TryAgain,
+    /// The server is intentionally in maintenance mode.
+    #[error("maintenance mode")]
+    Maintenance(String),
     #[error("internal: {0:#}")]
     Internal(anyhow::Error),
 }
@@ -55,7 +58,7 @@ impl AppError {
             Self::Invalid { .. } => StatusCode::BAD_REQUEST,
             Self::Limited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::TryAgain => StatusCode::SERVICE_UNAVAILABLE,
+            Self::TryAgain | Self::Maintenance(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -69,6 +72,7 @@ impl AppError {
             Self::Limited { .. } => "limited",
             Self::TooLarge => "too_large",
             Self::TryAgain => "try_again",
+            Self::Maintenance(_) => "maintenance_mode",
             Self::Internal(_) => "internal",
         }
     }
@@ -79,6 +83,7 @@ impl AppError {
             Self::Limited { retry_after } => {
                 HashMap::from([("retry_after_seconds".into(), whole_seconds(*retry_after).to_string())])
             }
+            Self::Maintenance(message) if !message.is_empty() => HashMap::from([("message".into(), message.clone())]),
             _ => HashMap::new(),
         };
         ErrorBody {

@@ -253,14 +253,15 @@ async fn a_broken_upload_continues_and_nothing_waits_for_it() {
     line.set_down(false);
     phone.restart();
     let screen = Screen::open(&phone, &note).await;
-    let done = screen.state(TransferState::Ready).await;
+    let _ = screen.state(TransferState::Ready).await;
     let second = line.sent();
     assert!(first + second < 36 * MIB as i64, "sent {first} and then {second}");
     assert!(second < 11 * MIB as i64, "only what was missing: {second}");
 
     let laptop = Device::of(&app, &ayu).await;
     let there = Screen::open(&laptop, &note).await;
-    let opened: OpenedFile = there.asks("Open", &id(&done)).await.unwrap();
+    let seen = there.state(TransferState::Ready).await;
+    let opened: OpenedFile = there.asks("Open", &id(&seen)).await.unwrap();
     assert!(std::fs::read(opened.path).unwrap() == film);
 }
 
