@@ -16,10 +16,7 @@ const RULES = [
   'strict-tdd-no-test-bypass',
   'workers-compatible',
 ];
-const SKILLS = ['attention-to-detail', 'design-taste', 'final-visual-gate', 'product-design-rules', 'ship'];
-
-/** Folders that later steps create. Remove an entry when its folder arrives. */
-const PLANNED = ['web/', 'apps/', 'backend/', 'sdk/', 'proto/'];
+const SKILLS = ['add-feature', 'attention-to-detail', 'backend-rust', 'client-sdk', 'compose-ui', 'design-taste', 'final-visual-gate', 'product-design-rules', 'realtime', 'ship', 'svelte-ui'];
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const list = (path) => readdirSync(join(ROOT, path)).filter((name) => name !== '.DS_Store').sort();
@@ -68,7 +65,7 @@ test('nothing outside the design records names the project this came from', () =
   assert.deepEqual(found, []);
 });
 
-test('every path quoted in a rule or skill exists or is planned', () => {
+test('every path quoted in a rule or skill exists', () => {
   const branch = /^(staging|release|feat|fix|origin)\//;
   const missing = tracked()
     .filter((path) => path.startsWith(`${PLUGIN}/`) && path.endsWith('.md'))
@@ -77,7 +74,7 @@ test('every path quoted in a rule or skill exists or is planned', () => {
       const quoted = [...text.matchAll(/`([\w.@-]+(?:\/[\w.@-]+)*\/?)`/g)].map((m) => m[1]).filter((p) => p.includes('/'));
       const linked = [...text.matchAll(/\]\((?!https?:|#)([^)#]+)[^)]*\)/g)].map((m) => m[1]);
       return [...quoted, ...linked]
-        .filter((p) => !branch.test(p) && !PLANNED.some((folder) => p.startsWith(folder)))
+        .filter((p) => !branch.test(p))
         .filter((p) => !existsSync(join(ROOT, p)) && !existsSync(join(ROOT, dirname(path), p)))
         .map((p) => `${path}: ${p}`);
     });

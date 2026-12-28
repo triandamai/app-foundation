@@ -84,9 +84,11 @@ scripts/, .github/, .githooks/, AGENTS.md, DESIGN.md
 
 ## 5. Realtime
 
-**Broker.** EMQX, as in Nomi. Its open-source 5.8 line, which Nomi runs, is past its announced end of support. Newer versions use the Business Source License: free for a single node, paid for a cluster. The foundation pins a currently supported release as a single node **[call]**. Nothing in the SDK is EMQX-specific, so moving to another broker changes the token and access-control setup only.
+**Broker: RMQTT 0.24** (MIT, written in Rust), chosen by the owner on 2026-12-27. EMQX was dropped because its licence may not allow free use in a product offered to others, and RabbitMQ because we found no way to tie a token to a device. The risk is that one person has written most of RMQTT. Only `infra/broker/`, the token's claims and one small client in `crates/realtime` depend on the choice.
 
-**Tokens.** `POST /api/realtime/token` returns a JWT with a 15-minute life **[call]**, signed with its own secret. It names the user, fixes the MQTT client id to the device id, and lists the allowed topics. The broker denies anything not listed.
+Tests against the real broker found one hole: in 0.24.0 a device's last will skips the topic rules (fixed upstream, not released yet). So **a message through the broker is only a hint** and never holds content. A device that hears one asks the server, which checks membership. A forged hint costs one request.
+
+**Tokens.** `POST /api/realtime/Token` returns a JWT with a 15-minute life **[call]**, signed with its own secret. It names the user, fixes the MQTT client id to the device id, and lists the allowed topics. The broker denies anything not listed.
 
 | Topic | Carries |
 |---|---|
@@ -95,13 +97,13 @@ scripts/, .github/, .githooks/, AGENTS.md, DESIGN.md
 
 - Apps may only subscribe. All writes go over HTTP, so validation lives in one place. Only the backend publishes.
 - The SDK fetches a new token and reconnects before the old one expires.
-- Signing out a device, or removing someone from a workspace, also disconnects them through EMQX's API. If that call fails, access ends when the token expires, at most 15 minutes later.
+- Signing out a device, or removing someone from a workspace, also disconnects them through the broker's API. If that call fails, access ends when the token expires, at most 15 minutes later.
 
 **Not losing changes.** Broker queues are limited and can drop messages, so MQTT is only the signal and Postgres is the record:
 
 1. A write adds a row to `changes` in the same transaction, with the next sequence number for that workspace. The number comes from a counter on the workspace row, which keeps order equal to commit order.
-2. A worker publishes unsent rows at QoS 1: `{seq, feature, entity_id, op, version}`. No feature content goes through the broker.
-3. The SDK applies changes in order. If it sees a gap, or has just reconnected, it calls `GET /api/changes?after={seq}`.
+2. A worker publishes the newest number of each workspace, `Signal { seq }`, through the broker's HTTP API. No token can publish.
+3. The SDK asks `realtime/Changes` for what came after the last number it has, both on a signal and after reconnecting.
 
 If a device is further behind than the log is kept (30 days **[call]**), the server says so and the SDK does a full reload (section 5.1).
 
@@ -150,14 +152,17 @@ Step 3 is how a device that was offline for months learns about deletions. If th
 
 ## 6. Client SDK
 
+> Changed on 2026-12-27: the apps now send commands and watch answers, and the SDK also keeps accounts, workspaces and unsaved text. See [offline-first](2026-12-27-offline-first-design.md). Where the two differ, that one counts.
+
 The pattern stays as in Nomi: **command** in, **event** out, **snapshot** to read.
 
-- `core` defines a `Feature` trait: its name, local migrations, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
+- `core` defines a `Feature` trait: its name, how to run a command, answer a snapshot, and apply a server change. The engine holds a list of features and routes by name. There is no central command enum.
 - The FFI passes Protobuf bytes (section 6.1). A new feature never changes the FFI.
 - One SQLite database per account. A command writes locally and queues in the outbox in one transaction, so the screen updates at once and offline works.
 - Records get their id on the device (UUIDv7), so something created offline can be edited before it syncs.
 - **Conflicts [call]:** each record has a version. An update based on an old version is refused; the SDK fetches the server's copy, marks the command failed and emits a conflict event for the UI. Deletes don't check the version; section 5.1 covers them. While a record has unsent edits, incoming changes to it wait. Several offline edits to one record are sent in order, each taking the version the previous one returned.
-- MQTT sits behind a small trait, so tests can use a fake and the client library can be replaced.
+- Records are stored as they are in one table, so a feature needs no local SQL.
+- Tests use the real broker, so MQTT has no trait for fakes. All of it is in one file.
 
 ### 6.1 Wire format: Protobuf, made easy to write by hand
 
@@ -295,7 +300,7 @@ Same flow as Nomi:
 |---|---|
 | `pr-policy`, `no-ai-attribution` | Base branch, backend boundary, attribution |
 | `proto` | `scripts/proto check`: generated code is current, no breaking schema changes |
-| `backend` | fmt, clippy, tests against real Postgres, Redis and EMQX, coverage floor |
+| `backend` | fmt, clippy, tests against real Postgres, Redis and the broker, coverage floor |
 | `sdk` | fmt, clippy, tests |
 | `apps` | Tests, then Android, iOS, and desktop builds on three systems |
 | `web` | Type check, design lint, unit and browser tests, Workers build |
@@ -309,7 +314,7 @@ Each runs only when its files change. Deploy jobs are skipped until their secret
 Each step ends with something that runs, and gets its own plan.
 
 1. **Repo and rules:** layout, hooks, branch scripts, policy workflows, rules and skills. *Done when* a test PR passes and one aimed at `main` fails.
-2. **Backend and broker:** the `proto` script, accounts, workspaces, change log, tokens, `notes`. *Done when* a real EMQX refuses another workspace's topic and an expired token, a write reaches a subscriber, and a command sent twice, or twice at once, runs once.
+2. **Backend and broker,** in two plans. 2A: the `proto` script, server, accounts and workspaces. 2B: broker, change log, commands and `notes`. Together: the `proto` script, accounts, workspaces, change log, tokens, `notes`. *Done when* the real broker refuses another workspace's topic and an expired token, a write reaches a subscriber, and a command sent twice, or twice at once, runs once.
 3. **SDK:** engine, outbox, sync, `notes`. *Done when* notes edited offline by two clients sync against the real backend with no loss or duplicate, and every row of the table in 5.1 has a passing test.
 4. **Apps:** shells, design system, sign-in, `notes`. *Done when* it runs on an Android emulator, an iOS simulator and macOS, with changes crossing between two of them live. Windows and Linux are built in CI only.
 5. **Website:** design system, sign-in, `notes`. *Done when* the visual gate passes at all sizes in both themes.
@@ -318,7 +323,7 @@ Each step ends with something that runs, and gets its own plan.
 
 The generator comes late so its templates copy code that already works.
 
-**Tried first, in step 2 or 3, because a surprise would change the design:** EMQX's JWT rules on the pinned release, and `rumqttc` over TLS using `ring` on iOS and Android. Wire with this Kotlin version is already confirmed, except on Android.
+**Tried first, in step 2 or 3, because a surprise would change the design:** the broker's token rules on the pinned release, and `rumqttc` over TLS using `ring` on iOS and Android. Wire with this Kotlin version is already confirmed, except on Android.
 
 ## 13. Left to the builder
 

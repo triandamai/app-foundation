@@ -36,16 +36,32 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 |---|---|---|
 | `plugins/foundation/` | Rules and skills | Ready |
 | `scripts/`, `.githooks/`, `.github/` | Branch flow, checks, CI | Ready |
-| `proto/` | Messages shared by every side | Step 2 |
-| `backend/` | Rust server, Postgres, Redis, MQTT | Step 2 |
-| `sdk/` | Rust client SDK | Step 3 |
-| `apps/` | Compose Multiplatform apps | Step 4 |
-| `web/` | Svelte website | Step 5 |
+| `proto/` | Messages shared by every side. See [its guide](proto/README.md) | Ready |
+| `backend/` | Rust server, Postgres, Redis, live updates over MQTT. See [adding a feature](docs/adding-a-feature.md) | Ready |
+| `infra/` | Postgres, Redis, the broker, storage, a test mailbox and a stand-in for Google, for development. See [deploying](docs/deploying.md) for the rest | Ready |
+| `sdk/` | Rust client SDK: works offline and syncs. See [how sync works](docs/how-sync-works.md) and its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
+| `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
+| `web/` | Svelte website on Cloudflare Workers. See its [skill](plugins/foundation/skills/svelte-ui/SKILL.md) | Ready |
 
 ## Commands
 | Command | Does |
 |---|---|
 | `npm test` | Tests the scripts, rules, skills and guides |
+| `scripts/proto new`, `gen`, `check`, `decode` | Creates schemas and generates Rust, Kotlin and TypeScript |
+| `npm run test:proto` | Tests that script |
+| `scripts/feature new` | Writes a first version of a feature. [Optional](docs/adding-a-feature.md) |
+| `docker compose -f infra/compose.yml up -d --wait --build` | Starts what the backend and its tests need |
+| `cd backend && cargo test --workspace` | Tests the backend |
+| `cd sdk && cargo test --workspace` | Tests the SDK against a real backend and broker |
+| `cd backend && cp .env.example .env && cargo run` | Runs the server on port 8090. Emails are at `localhost:8026` |
+| `cd apps && ./gradlew desktopTest` | Tests the apps and draws every screen. Needs Java 17, Rust and the Android SDK |
+| `cd apps && ./gradlew :desktopApp:run` | Runs the desktop app against the local server |
+| `cd web && npm run dev` | Runs the website on port 5180 against the local server. All components are at `/ds` |
+| `cd web && npm test && npm run check` | Tests the website's logic, design rules and types |
+| `cd web && npm run build && npm run test:e2e` | Tests it in a browser against the running server, and draws every screen |
+| `node scripts/tokens.mjs` | Copies the website's colors and sizes to the apps |
+| `node --experimental-transform-types scripts/smoke.mjs` | Tries the running server like an app would |
+| `node scripts/rename.mjs "Shop Notes" com.acme.shop` | Gives a new project its own name and id |
 | `scripts/pr-base.sh` | Prints the staging branch in use |
 | `scripts/cut-staging.sh [X.Y.Z] [--dry-run]` | Creates the next staging branch |
 | `actionlint` | Checks the workflows |

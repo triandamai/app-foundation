@@ -33,5 +33,9 @@ xcuserdata/
 node_modules/
 .svelte-kit/
 .wrangler/
+.cloudflare/
 test-results/
 playwright-report/
+
+# The lockfile of a library is chosen by whoever uses it
+proto/gen/rust/Cargo.lock

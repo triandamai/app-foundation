@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /notes
+Disallow: /settings
+Disallow: /ds
+Disallow: /api
