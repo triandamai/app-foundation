@@ -3,19 +3,35 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
+use foundation_proto::realtime::{Change, ChangeList, ChangesRequest, Operation, Signal};
+use prost::Message;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
 
 use crate::store::Store;
 use crate::{Result, SdkError, now_ms};
 
+mod live;
+mod mocks;
 #[cfg(test)]
 mod tests;
+mod wire;
+
+pub use live::{LiveConnection, live_reason};
+#[cfg(test)]
+use mocks::SaveMockRequest;
+pub use mocks::{Answer, Reply};
+use mocks::{DeleteMockRequest, Mocks, SetMockRequest, SetMocksRequest};
+use wire::format_body;
+#[cfg(test)]
+use wire::parse_body;
 
 pub const MAX_ENTRIES: usize = 500;
-const MAX_BODY_BYTES: usize = 64 * 1024;
+const CHANGES: &str = "realtime/Changes";
 const MAX_SQL_ROWS: usize = 500;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -51,6 +67,20 @@ pub struct HttpEntry {
     pub response_size: i64,
     pub request_body: String,
     pub response_body: String,
+    /// The mock that answered, or 0.
+    pub mock_id: i64,
+    /// Entries of one change have one in common: `notes/<id>`, or `<workspace>#<number>`.
+    pub links: Vec<String>,
+    /// The records that a sync brought.
+    pub changed: Vec<ChangedRecord>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChangedRecord {
+    pub feature: String,
+    pub id: String,
+    pub version: i64,
+    pub deleted: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -67,10 +97,15 @@ pub struct RealtimeEntry {
     pub summary: String,
     pub payload: String,
     pub payload_size: i64,
+    /// Why it went wrong, for an `error`.
+    pub reason: String,
+    /// See `HttpEntry`.
+    pub links: Vec<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct RealtimeLogList {
+    pub connection: LiveConnection,
     pub items: Vec<RealtimeEntry>,
 }
 
@@ -87,17 +122,25 @@ pub struct TableList {
     pub tables: Vec<TableInfo>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SqlRow {
     pub values: Vec<String>,
+    /// For a record: `synced`, `waiting`, `conflict` or `refused`.
+    #[serde(default)]
+    pub state: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct QueryResult {
     pub columns: Vec<String>,
     pub rows: Vec<SqlRow>,
     pub affected_rows: i64,
     pub error: String,
+    #[serde(default)]
+    pub duration_ms: i64,
+    /// It would change data and hasn't run. Send it again with `confirmed`.
+    #[serde(default)]
+    pub needs_confirmation: bool,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +159,8 @@ fn default_limit() -> i32 {
 #[derive(Deserialize)]
 struct RunSqlRequest {
     sql: String,
+    #[serde(default)]
+    confirmed: bool,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +180,9 @@ pub struct DevTools {
     next_id: AtomicI64,
     http: Mutex<VecDeque<HttpEntry>>,
     realtime: Mutex<VecDeque<RealtimeEntry>>,
+    live: Mutex<LiveConnection>,
+    retry: Notify,
+    mocks: Mutex<Mocks>,
     on_change: Mutex<Option<ChangeCallback>>,
 }
 
@@ -150,12 +198,19 @@ impl DevTools {
             next_id: AtomicI64::new(1),
             http: Mutex::new(VecDeque::with_capacity(64)),
             realtime: Mutex::new(VecDeque::with_capacity(64)),
+            live: Mutex::default(),
+            retry: Notify::new(),
+            mocks: Mutex::default(),
             on_change: Mutex::new(None),
         }
     }
 
     pub fn set_on_change(&self, callback: impl Fn() + Send + Sync + 'static) {
         *self.on_change.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(callback));
+    }
+
+    fn new_id(&self) -> i64 {
+        self.next_id.fetch_add(1, Ordering::Relaxed)
     }
 
     fn notify(&self) {
@@ -176,7 +231,7 @@ impl DevTools {
         request_bytes: &[u8],
         is_protobuf: bool,
     ) -> i64 {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.new_id();
         let entry = HttpEntry {
             id,
             timestamp_ms: now_ms(),
@@ -194,6 +249,9 @@ impl DevTools {
             response_size: 0,
             request_body: format_body(request_bytes, is_protobuf),
             response_body: String::new(),
+            mock_id: 0,
+            links: request_links(path, request_bytes),
+            changed: Vec::new(),
         };
         let mut logs = self.http.lock().unwrap_or_else(PoisonError::into_inner);
         logs.push_front(entry);
@@ -221,6 +279,13 @@ impl DevTools {
             entry.response_headers = redact_headers(response_headers);
             entry.response_size = response_bytes.len() as i64;
             entry.response_body = format_body(response_bytes, is_protobuf);
+            if entry.path == CHANGES && (200..300).contains(&status_code) {
+                // The request only named the workspace.
+                let workspace = std::mem::take(&mut entry.links);
+                let list = ChangeList::decode(response_bytes).unwrap_or_default();
+                entry.links = change_links(workspace.first().map_or("", String::as_str), &list);
+                entry.changed = list.items.iter().map(changed_record).collect();
+            }
             if let Some(err) = error {
                 entry.state = "error".into();
                 entry.error = err.into();
@@ -232,6 +297,13 @@ impl DevTools {
         }
         drop(logs);
         self.notify();
+    }
+
+    pub fn mark_mocked(&self, id: i64, mock_id: i64) {
+        let mut logs = self.http.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = logs.iter_mut().find(|item| item.id == id) {
+            entry.mock_id = mock_id;
+        }
     }
 
     pub fn list_http(&self) -> HttpLogList {
@@ -247,7 +319,11 @@ impl DevTools {
     }
 
     pub fn record_realtime(&self, kind: &str, topic: &str, summary: &str, payload: &[u8]) {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.record(kind, topic, summary, payload, "");
+    }
+
+    fn record(&self, kind: &str, topic: &str, summary: &str, payload: &[u8], reason: &str) {
+        let id = self.new_id();
         let entry = RealtimeEntry {
             id,
             timestamp_ms: now_ms(),
@@ -256,6 +332,8 @@ impl DevTools {
             summary: summary.into(),
             payload: format_body(payload, !payload.is_empty()),
             payload_size: payload.len() as i64,
+            reason: reason.into(),
+            links: signal_links(topic, payload),
         };
         let mut logs = self.realtime.lock().unwrap_or_else(PoisonError::into_inner);
         logs.push_front(entry);
@@ -269,6 +347,7 @@ impl DevTools {
     pub fn list_realtime(&self) -> RealtimeLogList {
         let logs = self.realtime.lock().unwrap_or_else(PoisonError::into_inner);
         RealtimeLogList {
+            connection: self.live.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             items: logs.iter().cloned().collect(),
         }
     }
@@ -290,6 +369,9 @@ impl DevTools {
         fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>> {
             serde_json::to_vec(value).map_err(|_| SdkError::new("internal"))
         }
+        fn decode<'a, T: Deserialize<'a>>(payload: &'a [u8]) -> Result<T> {
+            serde_json::from_slice(payload).map_err(|_| SdkError::new("invalid_request"))
+        }
         match method {
             "ListHttp" => Ok(Some(encode(&self.list_http())?)),
             "ClearHttp" => {
@@ -301,35 +383,62 @@ impl DevTools {
                 self.clear_realtime();
                 Ok(Some(b"{}".to_vec()))
             }
+            "RetryRealtime" => {
+                self.retry.notify_waiters();
+                Ok(Some(b"{}".to_vec()))
+            }
+            "ListMocks" => Ok(Some(encode(&self.list_mocks())?)),
+            "SaveMock" => Ok(Some(encode(&self.save_mock(decode(payload)?))?)),
+            "SetMock" => {
+                let req: SetMockRequest = decode(payload)?;
+                self.set_mock(req.id, req.on);
+                Ok(Some(b"{}".to_vec()))
+            }
+            "SetMocks" => {
+                let req: SetMocksRequest = decode(payload)?;
+                self.set_mocks(req.on);
+                Ok(Some(b"{}".to_vec()))
+            }
+            "DeleteMock" => {
+                let req: DeleteMockRequest = decode(payload)?;
+                self.delete_mock(req.id);
+                Ok(Some(b"{}".to_vec()))
+            }
             "ListTables" => Ok(Some(encode(&list_tables(store, db_path)?)?)),
             "ReadTable" => {
-                let req: ReadTableRequest =
-                    serde_json::from_slice(payload).map_err(|_| SdkError::new("invalid_request"))?;
+                let req: ReadTableRequest = decode(payload)?;
                 let store = store.ok_or_else(|| SdkError::new("signed_out"))?;
                 let result = read_table(store, &req.table, req.limit, req.offset)?;
                 Ok(Some(encode(&result)?))
             }
             "RunSql" => {
-                let req: RunSqlRequest =
-                    serde_json::from_slice(payload).map_err(|_| SdkError::new("invalid_request"))?;
+                let req: RunSqlRequest = decode(payload)?;
                 let store = store.ok_or_else(|| SdkError::new("signed_out"))?;
-                let result = run_sql(store, &req.sql)?;
-                if result.error.is_empty() && result.affected_rows > 0 {
+                let changes = changes_data(store, &req.sql)?;
+                if changes && !req.confirmed {
+                    let result = QueryResult {
+                        needs_confirmation: true,
+                        ..QueryResult::default()
+                    };
+                    return Ok(Some(encode(&result)?));
+                }
+                let started = Instant::now();
+                let mut result = run_sql(store, &req.sql)?;
+                result.duration_ms = started.elapsed().as_millis() as i64;
+                if changes && result.error.is_empty() {
                     on_db_mutated();
                 }
                 Ok(Some(encode(&result)?))
             }
             "ClearTable" => {
-                let req: ClearTableRequest =
-                    serde_json::from_slice(payload).map_err(|_| SdkError::new("invalid_request"))?;
+                let req: ClearTableRequest = decode(payload)?;
                 let store = store.ok_or_else(|| SdkError::new("signed_out"))?;
                 clear_table(store, &req.table)?;
                 on_db_mutated();
                 Ok(Some(b"{}".to_vec()))
             }
             "DeleteRow" => {
-                let req: DeleteRowRequest =
-                    serde_json::from_slice(payload).map_err(|_| SdkError::new("invalid_request"))?;
+                let req: DeleteRowRequest = decode(payload)?;
                 let store = store.ok_or_else(|| SdkError::new("signed_out"))?;
                 delete_row(store, &req.table, req.rowid)?;
                 on_db_mutated();
@@ -371,7 +480,7 @@ pub fn read_table(store: &Store, table: &str, limit: i32, offset: i32) -> Result
     store.read(|db| {
         ensure_table(db, table)?;
         let quoted = quote_ident(table);
-        let sql = format!("SELECT rowid, * FROM {quoted} LIMIT ?1 OFFSET ?2");
+        let sql = format!("SELECT rowid, * FROM {quoted} ORDER BY rowid DESC LIMIT ?1 OFFSET ?2");
         let mut stmt = match db.prepare(&sql) {
             Ok(stmt) => stmt,
             // WITHOUT ROWID tables have no rowid column.
@@ -379,34 +488,60 @@ pub fn read_table(store: &Store, table: &str, limit: i32, offset: i32) -> Result
         };
         let columns: Vec<String> = stmt.column_names().map(Into::into).collect();
         let count = columns.len();
-        let rows = stmt
+        let mut rows = stmt
             .query_map(params![limit, offset], |row| read_row(row, count))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        if table == "records" {
+            let at = |name| columns.iter().position(|column| column == name);
+            if let (Some(feature), Some(id)) = (at("feature"), at("id")) {
+                for row in &mut rows {
+                    row.state = record_state(db, &row.values[feature], &row.values[id])?.into();
+                }
+            }
+        }
         Ok(QueryResult {
             columns,
             rows,
-            affected_rows: 0,
-            error: String::new(),
+            ..QueryResult::default()
         })
     })
+}
+
+/// How the device's copy of a record stands with the server.
+fn record_state(db: &Connection, feature: &str, id: &str) -> Result<&'static str> {
+    if crate::store::has_unsent(db, feature, id)? {
+        return Ok("waiting");
+    }
+    let mut stmt =
+        db.prepare_cached("SELECT key FROM problems WHERE feature = ?1 AND entity_id = ?2 ORDER BY id DESC LIMIT 1")?;
+    let key = stmt
+        .query_map([feature, id], |row| row.get::<_, String>(0))?
+        .next()
+        .transpose()?;
+    Ok(match key.as_deref() {
+        None => "synced",
+        Some("version_conflict") => "conflict",
+        Some(_) => "refused",
+    })
+}
+
+/// False for what can't be read as SQL: running it says what is wrong.
+fn changes_data(store: &Store, sql: &str) -> Result<bool> {
+    store.read(|db| Ok(db.prepare(sql.trim()).is_ok_and(|stmt| !stmt.readonly())))
 }
 
 pub fn run_sql(store: &Store, sql: &str) -> Result<QueryResult> {
     let trimmed = sql.trim();
     if trimmed.is_empty() {
         return Ok(QueryResult {
-            columns: Vec::new(),
-            rows: Vec::new(),
-            affected_rows: 0,
             error: "Empty SQL query".into(),
+            ..QueryResult::default()
         });
     }
     store.read(|db| match db.prepare(trimmed) {
         Err(error) => Ok(QueryResult {
-            columns: Vec::new(),
-            rows: Vec::new(),
-            affected_rows: 0,
             error: error.to_string(),
+            ..QueryResult::default()
         }),
         Ok(mut stmt) => {
             if stmt.column_count() > 0 {
@@ -424,30 +559,23 @@ pub fn run_sql(store: &Store, sql: &str) -> Result<QueryResult> {
                         Ok(QueryResult {
                             columns,
                             rows,
-                            affected_rows: 0,
-                            error: String::new(),
+                            ..QueryResult::default()
                         })
                     }
                     Err(error) => Ok(QueryResult {
-                        columns: Vec::new(),
-                        rows: Vec::new(),
-                        affected_rows: 0,
                         error: error.to_string(),
+                        ..QueryResult::default()
                     }),
                 }
             } else {
                 match stmt.execute([]) {
                     Ok(changed) => Ok(QueryResult {
-                        columns: Vec::new(),
-                        rows: Vec::new(),
                         affected_rows: changed as i64,
-                        error: String::new(),
+                        ..QueryResult::default()
                     }),
                     Err(error) => Ok(QueryResult {
-                        columns: Vec::new(),
-                        rows: Vec::new(),
-                        affected_rows: 0,
                         error: error.to_string(),
+                        ..QueryResult::default()
                     }),
                 }
             }
@@ -506,7 +634,10 @@ fn read_row(row: &rusqlite::Row<'_>, count: usize) -> rusqlite::Result<SqlRow> {
         };
         values.push(text);
     }
-    Ok(SqlRow { values })
+    Ok(SqlRow {
+        values,
+        state: String::new(),
+    })
 }
 
 fn format_blob(bytes: &[u8]) -> String {
@@ -514,12 +645,59 @@ fn format_blob(bytes: &[u8]) -> String {
         return "[blob 0 B]".into();
     }
     let decoded = format_body(bytes, true);
-    let single_line = decoded.replace('\n', ", ");
-    if single_line.len() > 160 {
-        format!("[blob {} B] {}…", bytes.len(), &single_line[..160])
+    if decoded.chars().count() > 160 {
+        let start: String = decoded.chars().take(160).collect();
+        format!("[blob {} B]\n{start}…", bytes.len())
     } else {
-        format!("[blob {} B] {single_line}", bytes.len())
+        format!("[blob {} B]\n{}", bytes.len(), decoded.trim_end())
     }
+}
+
+/// The record that a command saves or deletes. Its id is always the first field.
+fn request_links(path: &str, body: &[u8]) -> Vec<String> {
+    #[derive(Message)]
+    struct WithId {
+        #[prost(string, tag = "1")]
+        id: String,
+    }
+    if path == CHANGES {
+        return ChangesRequest::decode(body)
+            .map(|request| vec![request.workspace_id])
+            .unwrap_or_default();
+    }
+    match (path.split_once('/'), WithId::decode(body)) {
+        (Some((feature, "Create" | "Update" | "Delete" | "Restore")), Ok(record)) if !record.id.is_empty() => {
+            vec![format!("{feature}/{}", record.id)]
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn signal_links(topic: &str, payload: &[u8]) -> Vec<String> {
+    let mut parts = topic.split('/');
+    match (parts.next(), parts.next(), Signal::decode(payload)) {
+        (Some("workspace"), Some(id), Ok(signal)) if signal.seq > 0 => vec![format!("{id}#{}", signal.seq)],
+        _ => Vec::new(),
+    }
+}
+
+fn changed_record(change: &Change) -> ChangedRecord {
+    ChangedRecord {
+        feature: change.feature.clone(),
+        id: change.entity_id.clone(),
+        version: change.version,
+        deleted: change.operation() == Operation::Deleted,
+    }
+}
+
+fn change_links(workspace_id: &str, list: &ChangeList) -> Vec<String> {
+    let of_change = list.items.iter().flat_map(|change| {
+        [
+            format!("{}/{}", change.feature, change.entity_id),
+            format!("{workspace_id}#{}", change.seq),
+        ]
+    });
+    of_change.collect()
 }
 
 fn redact_headers(headers: Vec<HeaderEntry>) -> Vec<HeaderEntry> {
@@ -551,98 +729,4 @@ fn redact_url(url: &str) -> String {
     } else {
         url.into()
     }
-}
-
-fn format_body(bytes: &[u8], try_protobuf: bool) -> String {
-    if bytes.is_empty() {
-        return String::new();
-    }
-    let truncated = bytes.len() > MAX_BODY_BYTES;
-    let slice = &bytes[..bytes.len().min(MAX_BODY_BYTES)];
-    let mut text = if try_protobuf {
-        decode_proto_wire(slice, 0)
-            .or_else(|| std::str::from_utf8(slice).ok().map(Into::into))
-            .unwrap_or_else(|| format!("[binary {} B]", bytes.len()))
-    } else if let Ok(s) = std::str::from_utf8(slice) {
-        s.into()
-    } else {
-        format!("[binary {} B]", bytes.len())
-    };
-    if truncated {
-        text.push_str(&format!("\n… ({} B total)", bytes.len()));
-    }
-    text
-}
-
-/// Lightweight Protobuf wire-format pretty printer for debug inspection.
-fn decode_proto_wire(mut buf: &[u8], depth: usize) -> Option<String> {
-    if depth > 4 || buf.is_empty() {
-        return None;
-    }
-    let mut lines = Vec::new();
-    let indent = "  ".repeat(depth);
-    while !buf.is_empty() {
-        let tag = read_varint(&mut buf)?;
-        let field = tag >> 3;
-        let wire = tag & 0x07;
-        if field == 0 {
-            return None;
-        }
-        match wire {
-            0 => {
-                let value = read_varint(&mut buf)?;
-                lines.push(format!("{indent}{field}: {value}"));
-            }
-            1 => {
-                if buf.len() < 8 {
-                    return None;
-                }
-                let value = u64::from_le_bytes(buf[..8].try_into().ok()?);
-                buf = &buf[8..];
-                lines.push(format!("{indent}{field}: {value}"));
-            }
-            2 => {
-                let len = usize::try_from(read_varint(&mut buf)?).ok()?;
-                if buf.len() < len {
-                    return None;
-                }
-                let data = &buf[..len];
-                buf = &buf[len..];
-                if let Ok(text) = std::str::from_utf8(data)
-                    && text.chars().all(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
-                {
-                    lines.push(format!("{indent}{field}: {text:?}"));
-                } else if let Some(nested) = decode_proto_wire(data, depth + 1) {
-                    lines.push(format!("{indent}{field}: {{\n{nested}\n{indent}}}"));
-                } else {
-                    lines.push(format!("{indent}{field}: <{} bytes>", data.len()));
-                }
-            }
-            5 => {
-                if buf.len() < 4 {
-                    return None;
-                }
-                let value = u32::from_le_bytes(buf[..4].try_into().ok()?);
-                buf = &buf[4..];
-                lines.push(format!("{indent}{field}: {value}"));
-            }
-            _ => return None,
-        }
-    }
-    Some(lines.join("\n"))
-}
-
-fn read_varint(buf: &mut &[u8]) -> Option<u64> {
-    let mut result: u64 = 0;
-    let mut shift = 0;
-    while !buf.is_empty() && shift < 64 {
-        let byte = buf[0];
-        *buf = &buf[1..];
-        result |= u64::from(byte & 0x7f) << shift;
-        if byte & 0x80 == 0 {
-            return Some(result);
-        }
-        shift += 7;
-    }
-    None
 }

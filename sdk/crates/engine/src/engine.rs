@@ -313,6 +313,11 @@ impl Inner {
                 self.changed("sync");
                 self.changed("devtools");
             })?;
+            if matches!(method, "SaveMock" | "SetMock" | "SetMocks" | "DeleteMock") {
+                // What waited because of a mock may work now.
+                self.wake.notify_one();
+                self.ask_again(None);
+            }
             return answer.ok_or_else(|| SdkError::new("not_found"));
         }
         let answer = if feature == "sync" {

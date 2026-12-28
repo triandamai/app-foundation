@@ -27,7 +27,7 @@ pub(crate) async fn run(inner: Arc<Inner>) {
             result = listen(&inner) => result,
             _ = active.wait_for(|active| !*active) => {
                 #[cfg(feature = "devtools")]
-                inner.devtools.record_realtime("disconnected", "", "App moved to background", &[]);
+                inner.devtools.live_off("App moved to background");
                 Ok(())
             }
         };
@@ -36,24 +36,29 @@ pub(crate) async fn run(inner: Arc<Inner>) {
         match result {
             Err(error) if error.key == "signed_out" => {
                 #[cfg(feature = "devtools")]
-                inner.devtools.record_realtime("disconnected", "", "Signed out", &[]);
+                inner.devtools.live_off("Signed out");
                 return inner.signed_out();
             }
             Err(_) if !was_online => {
-                tokio::time::sleep(pause).await;
+                wait(&inner, pause).await;
                 pause = LONGEST_PAUSE.min(pause * 2);
             }
             // Lost after working. Everyone may be coming back at once, so spread out a little.
             Err(_) => {
                 pause = Duration::from_millis(500);
-                tokio::time::sleep(Duration::from_millis(
-                    100 + u64::from(Uuid::new_v7(uuid::Timestamp::now(uuid::NoContext)).as_bytes()[15]) * 4,
-                ))
-                .await;
+                let spread = u64::from(Uuid::new_v7(uuid::Timestamp::now(uuid::NoContext)).as_bytes()[15]);
+                wait(&inner, Duration::from_millis(100 + spread * 4)).await;
             }
             Ok(()) => pause = Duration::from_millis(500),
         }
     }
+}
+
+async fn wait(#[cfg_attr(not(feature = "devtools"), allow(unused_variables))] inner: &Inner, pause: Duration) {
+    #[cfg(feature = "devtools")]
+    inner.devtools.live_wait(pause).await;
+    #[cfg(not(feature = "devtools"))]
+    tokio::time::sleep(pause).await;
 }
 
 /// Listens until the token is nearly over or its topics may have changed. Both need a new one.
@@ -62,11 +67,10 @@ async fn listen(inner: &Inner) -> Result<()> {
     let token = inner.server.call("realtime/Token", Uuid::now_v7(), request).await?;
     let token = BrokerToken::decode(token.as_slice())?;
     #[cfg(feature = "devtools")]
-    inner.devtools.record_realtime(
-        "connecting",
-        &token.topics.join(", "),
-        &format!("Connecting to {} ({} topics)", token.url, token.topics.len()),
-        &[],
+    inner.devtools.live_connecting(
+        &broker_address(&token.url, inner.server.host()),
+        &token.topics,
+        token.expires_at_ms - RENEW_EARLY_MS,
     );
     let (client, mut events) = connect(&token, inner.server.host())?;
     let topics = token
@@ -77,7 +81,7 @@ async fn listen(inner: &Inner) -> Result<()> {
         #[cfg(feature = "devtools")]
         inner
             .devtools
-            .record_realtime("error", "", &format!("Subscribe failed: {_error}"), &[]);
+            .live_lost("closed", &format!("Subscribe failed: {_error}"));
         SdkError::offline()
     })?;
 
@@ -97,12 +101,7 @@ async fn listen(inner: &Inner) -> Result<()> {
             Ok(Event::Incoming(Packet::SubAck(_))) => {
                 inner.online.store(true, Ordering::Relaxed);
                 #[cfg(feature = "devtools")]
-                inner.devtools.record_realtime(
-                    "connected",
-                    &token.topics.join(", "),
-                    &format!("Subscribed ({} topics)", token.topics.len()),
-                    &[],
-                );
+                inner.devtools.live_online();
                 // Whatever changed before we were listening.
                 let mut needs = lock(&inner.needs);
                 needs.workspaces = true;
@@ -134,9 +133,10 @@ async fn listen(inner: &Inner) -> Result<()> {
             Err(error) => {
                 tracing::info!(%error, "live updates stopped");
                 #[cfg(feature = "devtools")]
-                inner
-                    .devtools
-                    .record_realtime("error", "", &format!("Connection lost: {error}"), &[]);
+                inner.devtools.live_lost(
+                    crate::devtools::live_reason(&error),
+                    &format!("Connection lost: {error}"),
+                );
                 return Err(SdkError::offline());
             }
         }
@@ -150,6 +150,17 @@ fn broker_host<'a>(broker: &'a Url, server: Option<&'a str>) -> Option<&'a str> 
         Some("localhost" | "127.0.0.1") if server.is_some() => server,
         host => host,
     }
+}
+
+#[cfg(feature = "devtools")]
+fn broker_address(broker: &str, server: Option<&str>) -> String {
+    Url::parse(broker)
+        .ok()
+        .and_then(|url| {
+            let port = url.port().unwrap_or(if url.scheme() == "mqtts" { 8883 } else { 1883 });
+            Some(format!("{}:{port}", broker_host(&url, server)?))
+        })
+        .unwrap_or_default()
 }
 
 fn connect(token: &BrokerToken, server: Option<&str>) -> Result<(AsyncClient, EventLoop)> {

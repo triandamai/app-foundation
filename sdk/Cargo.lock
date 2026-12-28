@@ -1002,6 +1002,7 @@ dependencies = [
  "image",
  "prost",
  "rustls",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",

@@ -35,3 +35,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Only in debug builds of the apps, so the runs above leave it out.
+      - run: cargo clippy --workspace --all-targets --locked --features foundation-sdk/devtools -- -D warnings
+      - run: cargo test --workspace --locked --features foundation-sdk/devtools devtools
+      - run: cargo test -p foundation-sdk --locked --features devtools --test devtools
