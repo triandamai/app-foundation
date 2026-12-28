@@ -25,12 +25,20 @@ pub(crate) async fn run(inner: Arc<Inner>) {
         let _ = active.wait_for(|active| *active).await;
         let result = tokio::select! {
             result = listen(&inner) => result,
-            _ = active.wait_for(|active| !*active) => Ok(()),
+            _ = active.wait_for(|active| !*active) => {
+                #[cfg(feature = "devtools")]
+                inner.devtools.record_realtime("disconnected", "", "App moved to background", &[]);
+                Ok(())
+            }
         };
         let was_online = inner.online.swap(false, Ordering::Relaxed);
         inner.tell_status();
         match result {
-            Err(error) if error.key == "signed_out" => return inner.signed_out(),
+            Err(error) if error.key == "signed_out" => {
+                #[cfg(feature = "devtools")]
+                inner.devtools.record_realtime("disconnected", "", "Signed out", &[]);
+                return inner.signed_out();
+            }
             Err(_) if !was_online => {
                 tokio::time::sleep(pause).await;
                 pause = LONGEST_PAUSE.min(pause * 2);
@@ -53,12 +61,25 @@ async fn listen(inner: &Inner) -> Result<()> {
     let request = TokenRequest {}.encode_to_vec();
     let token = inner.server.call("realtime/Token", Uuid::now_v7(), request).await?;
     let token = BrokerToken::decode(token.as_slice())?;
+    #[cfg(feature = "devtools")]
+    inner.devtools.record_realtime(
+        "connecting",
+        &token.topics.join(", "),
+        &format!("Connecting to {} ({} topics)", token.url, token.topics.len()),
+        &[],
+    );
     let (client, mut events) = connect(&token, inner.server.host())?;
     let topics = token
         .topics
         .iter()
         .map(|topic| SubscribeFilter::new(topic.clone(), QoS::AtLeastOnce));
-    client.subscribe_many(topics).await.map_err(|_| SdkError::offline())?;
+    client.subscribe_many(topics).await.map_err(|_error| {
+        #[cfg(feature = "devtools")]
+        inner
+            .devtools
+            .record_realtime("error", "", &format!("Subscribe failed: {_error}"), &[]);
+        SdkError::offline()
+    })?;
 
     let left = u64::try_from(token.expires_at_ms - RENEW_EARLY_MS - now_ms()).unwrap_or(0);
     let renew = tokio::time::sleep(Duration::from_millis(left.max(10_000)));
@@ -66,11 +87,22 @@ async fn listen(inner: &Inner) -> Result<()> {
     loop {
         let event = tokio::select! {
             event = events.poll() => event,
-            () = &mut renew => return Ok(()),
+            () = &mut renew => {
+                #[cfg(feature = "devtools")]
+                inner.devtools.record_realtime("token_renew", "", "Broker token expiring, renewing", &[]);
+                return Ok(());
+            }
         };
         match event {
             Ok(Event::Incoming(Packet::SubAck(_))) => {
                 inner.online.store(true, Ordering::Relaxed);
+                #[cfg(feature = "devtools")]
+                inner.devtools.record_realtime(
+                    "connected",
+                    &token.topics.join(", "),
+                    &format!("Subscribed ({} topics)", token.topics.len()),
+                    &[],
+                );
                 // Whatever changed before we were listening.
                 let mut needs = lock(&inner.needs);
                 needs.workspaces = true;
@@ -81,6 +113,13 @@ async fn listen(inner: &Inner) -> Result<()> {
                 inner.wake.notify_one();
             }
             Ok(Event::Incoming(Packet::Publish(message))) => {
+                #[cfg(feature = "devtools")]
+                inner.devtools.record_realtime(
+                    "message",
+                    &message.topic,
+                    &format!("Incoming publish ({} B)", message.payload.len()),
+                    &message.payload,
+                );
                 let mut parts = message.topic.split('/');
                 match (parts.next(), parts.next()) {
                     (Some("workspace"), Some(id)) => {
@@ -94,6 +133,10 @@ async fn listen(inner: &Inner) -> Result<()> {
             Ok(_) => {}
             Err(error) => {
                 tracing::info!(%error, "live updates stopped");
+                #[cfg(feature = "devtools")]
+                inner
+                    .devtools
+                    .record_realtime("error", "", &format!("Connection lost: {error}"), &[]);
                 return Err(SdkError::offline());
             }
         }

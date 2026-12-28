@@ -24,6 +24,8 @@ const STUCK: Duration = Duration::from_secs(60);
 /// The connections to storage.
 pub(crate) struct Lines {
     http: Client,
+    #[cfg(feature = "devtools")]
+    devtools: std::sync::Arc<crate::devtools::DevTools>,
 }
 
 /// Gives its bytes away piece by piece, and says so.
@@ -83,8 +85,18 @@ fn check(status: StatusCode) -> Result<()> {
     Err(SdkError::new("link_refused"))
 }
 
+#[cfg(feature = "devtools")]
+fn storage_path(link: &str) -> String {
+    url::Url::parse(link)
+        .map(|u| format!("storage{}", u.path()))
+        .unwrap_or_else(|_| "storage".into())
+}
+
 impl Lines {
-    pub fn new(server: Option<&str>) -> Result<Self> {
+    pub fn new(
+        server: Option<&str>,
+        #[cfg(feature = "devtools")] devtools: std::sync::Arc<crate::devtools::DevTools>,
+    ) -> Result<Self> {
         let mut client = Client::builder()
             .tls_backend_preconfigured((*tls()).clone())
             .redirect(redirect::Policy::none())
@@ -98,7 +110,11 @@ impl Lines {
             tracing::error!(%error, "the HTTP client couldn't be made");
             SdkError::new("internal")
         })?;
-        Ok(Self { http })
+        Ok(Self {
+            http,
+            #[cfg(feature = "devtools")]
+            devtools,
+        })
     }
 
     pub async fn send(
@@ -108,6 +124,19 @@ impl Lines {
         bytes: Vec<u8>,
         sent: impl Fn(usize) + Send + Sync + 'static,
     ) -> Result<()> {
+        #[cfg(feature = "devtools")]
+        let log_id = {
+            let summary = format!("[file upload {} B]", bytes.len());
+            self.devtools.start_http(
+                "PUT",
+                link,
+                &storage_path(link),
+                "",
+                vec![crate::devtools::HeaderEntry::new("content-md5", md5)],
+                summary.as_bytes(),
+                false,
+            )
+        };
         let (moved, mut moves) = watch::channel(());
         let sent = move |length| {
             sent(length);
@@ -127,28 +156,102 @@ impl Lines {
             // Everything went out. Now storage has to answer.
             tokio::time::sleep(STUCK).await;
         };
-        tokio::select! {
-            response = request => check(response.map_err(offline)?.status()),
-            () = stuck => Err(SdkError::offline()),
-        }
+        let result = tokio::select! {
+            response = request => match response {
+                Ok(resp) => {
+                    let status = resp.status();
+                    let checked = check(status);
+                    #[cfg(feature = "devtools")]
+                    self.devtools.finish_http(
+                        log_id,
+                        i32::from(status.as_u16()),
+                        Vec::new(),
+                        &[],
+                        false,
+                        checked.as_ref().err().map(|e| e.key.as_str()),
+                    );
+                    checked
+                }
+                Err(error) => {
+                    let error = error.without_url();
+                    #[cfg(feature = "devtools")]
+                    self.devtools.finish_http(
+                        log_id,
+                        0,
+                        Vec::new(),
+                        &[],
+                        false,
+                        Some(&error.to_string()),
+                    );
+                    Err(offline(error))
+                }
+            },
+            () = stuck => {
+                #[cfg(feature = "devtools")]
+                self.devtools.finish_http(log_id, 0, Vec::new(), &[], false, Some("timeout"));
+                Err(SdkError::offline())
+            }
+        };
+        result
     }
 
     pub async fn fetch(&self, link: &str, to: &Path, got: impl Fn(usize) + Send) -> Result<()> {
-        let mut response = unless_stuck(self.http.get(link).send()).await?;
-        check(response.status())?;
+        #[cfg(feature = "devtools")]
+        let log_id = self
+            .devtools
+            .start_http("GET", link, &storage_path(link), "", Vec::new(), &[], false);
+        let mut response = match unless_stuck(self.http.get(link).send()).await {
+            Ok(response) => response,
+            Err(error) => {
+                #[cfg(feature = "devtools")]
+                self.devtools
+                    .finish_http(log_id, 0, Vec::new(), &[], false, Some(&error.key));
+                return Err(error);
+            }
+        };
+        let status = response.status();
+        check(status).inspect_err(|_error| {
+            #[cfg(feature = "devtools")]
+            self.devtools.finish_http(
+                log_id,
+                i32::from(status.as_u16()),
+                Vec::new(),
+                &[],
+                false,
+                Some(&_error.key),
+            );
+        })?;
         let mut unfinished = to.as_os_str().to_owned();
         unfinished.push("~");
+        #[cfg(feature = "devtools")]
+        let mut total_bytes: usize = 0;
         let write = async {
             let mut file = std::fs::File::create(&unfinished)?;
             while let Some(piece) = unless_stuck(response.chunk()).await? {
                 file.write_all(&piece)?;
+                #[cfg(feature = "devtools")]
+                {
+                    total_bytes += piece.len();
+                }
                 got(piece.len());
             }
             Ok(std::fs::rename(&unfinished, to)?)
         };
-        let result = write.await;
+        let result: Result<()> = write.await;
         if result.is_err() {
             let _ = std::fs::remove_file(&unfinished);
+        }
+        #[cfg(feature = "devtools")]
+        {
+            let summary = format!("[file download {total_bytes} B]");
+            self.devtools.finish_http(
+                log_id,
+                i32::from(status.as_u16()),
+                Vec::new(),
+                summary.as_bytes(),
+                false,
+                result.as_ref().err().map(|e| e.key.as_str()),
+            );
         }
         result
     }

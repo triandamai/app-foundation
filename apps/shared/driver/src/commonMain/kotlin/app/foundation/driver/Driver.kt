@@ -1,6 +1,7 @@
 package app.foundation.driver
 
 import app.foundation.proto.ProtoCalls
+import app.foundation.proto.Watched
 import app.foundation.proto.accounts.AccountsClient
 import app.foundation.proto.accounts.NewDevice
 import app.foundation.proto.file_transfers.FileTransfersClient
@@ -9,6 +10,7 @@ import app.foundation.proto.notes.NotesClient
 import app.foundation.proto.sync.SyncClient
 import app.foundation.proto.sync.SyncStatus
 import app.foundation.proto.workspaces.WorkspacesClient
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -25,6 +27,7 @@ class Driver(
     val preferences: Preferences,
     val browser: Browser,
     val files: Files,
+    val raw: RawCalls = NoRawCalls,
 ) {
     val accounts = AccountsClient(calls)
     val workspaces = WorkspacesClient(calls)
@@ -34,6 +37,18 @@ class Driver(
     val sync = SyncClient(calls)
 
     val status: StateFlow<SyncStatus> get() = reported.status
+}
+
+/** Raw byte commands and watches against the SDK, used by debug-only tooling. */
+interface RawCalls {
+    suspend fun send(feature: String, method: String, payload: ByteArray = ByteArray(0)): ByteArray
+    fun watch(feature: String, method: String, payload: ByteArray = ByteArray(0)): Flow<Watched<ByteArray>>
+}
+
+private object NoRawCalls : RawCalls {
+    override suspend fun send(feature: String, method: String, payload: ByteArray): ByteArray = throw Refused("not_found")
+    override fun watch(feature: String, method: String, payload: ByteArray): Flow<Watched<ByteArray>> =
+        kotlinx.coroutines.flow.flowOf(Watched(problem = "not_found"))
 }
 
 /** The request wasn't done. [key] says why, such as `offline`. Never show it: use its text. */
@@ -46,6 +61,8 @@ class Refused(val key: String, val details: Map<String, String> = emptyMap()) : 
 interface Preferences {
     fun read(key: String): String?
     fun write(key: String, value: String?)
+    fun all(): Map<String, String> = emptyMap()
+    fun clear() {}
 }
 
 /** The person's own browser, for what can't be done in the app. */

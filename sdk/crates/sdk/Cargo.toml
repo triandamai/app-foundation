@@ -12,6 +12,10 @@ workspace = true
 name = "foundation_sdk"
 crate-type = ["lib", "cdylib", "staticlib"]
 
+[features]
+default = []
+devtools = ["foundation-engine/devtools"]
+
 [dependencies]
 foundation-client-files.workspace = true
 foundation-client-notes.workspace = true

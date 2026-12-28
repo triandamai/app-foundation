@@ -39,6 +39,7 @@ include(
     ":shared:navigation",
     ":shared:testing",
     ":shared:files",
+    ":shared:devtools",
     ":shared:feature:account",
     ":shared:feature:notes",
     ":shared:feature:settings",

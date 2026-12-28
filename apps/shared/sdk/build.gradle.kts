@@ -19,7 +19,7 @@ val cinteropPackage = "$rustLibrary.cinterop"
 val exe = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
 
 val rustWorkspace: File = layout.settingsDirectory.dir("../sdk").asFile.canonicalFile
-val rustRelease = providers.gradleProperty("app.release").map(String::toBoolean).getOrElse(false)
+val rustRelease = providers.gradleProperty("app.release").map(String::toBoolean).getOrElse(false) || buildsRelease()
 val rustProfile = if (rustRelease) "release" else "debug"
 val rustTarget = rustWorkspace.resolve("target")
 val bindgen = rustTarget.resolve("tools/bin/gobley-uniffi-bindgen$exe")
@@ -104,12 +104,13 @@ fun Exec.cargoBuild(triple: String?) {
     commandLine(
         buildList {
             addAll(listOf(cargo, "build", "--locked", "--package", rustCrate))
-            if (rustRelease) add("--release")
+            if (rustRelease) add("--release") else addAll(listOf("--features", "devtools"))
             if (triple != null) addAll(listOf("--target", triple))
         },
     )
     if (triple != null && triple in appleTriples.values) environment("IPHONEOS_DEPLOYMENT_TARGET", iosDeploymentTarget)
     inputs.files(rustSources)
+    inputs.property("devtools", !rustRelease)
 }
 
 val installBindgen = tasks.register<Exec>("installBindgen") {
@@ -177,7 +178,7 @@ val cargoBuildAndroid = tasks.register<Exec>("cargoBuildAndroid") {
             addAll(listOf(cargo, "ndk", "--platform", androidMinSdk, "--output-dir", outDir.path))
             androidAbis.forEach { addAll(listOf("--target", it)) }
             addAll(listOf("build", "--locked", "--package", rustCrate))
-            if (rustRelease) add("--release")
+            if (rustRelease) add("--release") else addAll(listOf("--features", "devtools"))
         },
     )
     val path = listOf(cargoNdk.parent, File(cargo).parent, System.getenv("PATH").orEmpty())
@@ -185,6 +186,7 @@ val cargoBuildAndroid = tasks.register<Exec>("cargoBuildAndroid") {
     environment("ANDROID_NDK_HOME", ndk)
     inputs.files(rustSources)
     inputs.property("abis", androidAbis)
+    inputs.property("devtools", !rustRelease)
     outputs.dir(outDir)
 }
 
