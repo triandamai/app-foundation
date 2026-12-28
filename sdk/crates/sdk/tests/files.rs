@@ -260,7 +260,8 @@ async fn a_broken_upload_continues_and_nothing_waits_for_it() {
 
     let laptop = Device::of(&app, &ayu).await;
     let there = Screen::open(&laptop, &note).await;
-    let opened: OpenedFile = there.asks("Open", &id(&done)).await.unwrap();
+    let seen = there.state(TransferState::Ready).await;
+    let opened: OpenedFile = there.asks("Open", &id(&seen)).await.unwrap();
     assert!(std::fs::read(opened.path).unwrap() == film);
 }
 
