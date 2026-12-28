@@ -122,7 +122,7 @@ class DevToolsScreenTest {
             onNodeWithText("Local DB").performClick()
             seen("places").performScrollTo().performClick()
             seen("ws-1").assertIsDisplayed()
-            onNodeWithText("Clear table").performScrollTo().performClick()
+            onNodeWithText("Clear table").performClick()
             seen("This table has no rows.").assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
 
