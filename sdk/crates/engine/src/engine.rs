@@ -65,6 +65,8 @@ pub(crate) struct Inner {
     pub wake: Notify,
     pub active: watch::Sender<bool>,
     pub online: AtomicBool,
+    #[cfg(feature = "devtools")]
+    pub devtools: Arc<crate::devtools::DevTools>,
     services: HashMap<&'static str, Arc<dyn Service>>,
     watches: Mutex<HashMap<String, Watch>>,
     /// Commands that are running now, with what the sync already has to say about them. That is
@@ -115,15 +117,28 @@ impl Engine {
             tracing::error!(%error, "the data folder can't be made");
             SdkError::new("storage")
         })?;
-        let server = Server::new(&options.server_url, secrets)?;
+        #[cfg(feature = "devtools")]
+        let devtools = Arc::new(crate::devtools::DevTools::new());
+        let server = Server::new(
+            &options.server_url,
+            secrets,
+            #[cfg(feature = "devtools")]
+            devtools.clone(),
+        )?;
         let inner = Arc::new(Inner {
-            lines: Lines::new(server.host())?,
+            lines: Lines::new(
+                server.host(),
+                #[cfg(feature = "devtools")]
+                devtools.clone(),
+            )?,
             server,
             features: features.into_iter().map(|feature| (feature.name(), feature)).collect(),
             needs: Mutex::default(),
             wake: Notify::new(),
             active: watch::Sender::new(true),
             online: AtomicBool::new(false),
+            #[cfg(feature = "devtools")]
+            devtools,
             services: services.into_iter().map(|service| (service.name(), service)).collect(),
             watches: Mutex::default(),
             running: Mutex::default(),
@@ -132,6 +147,15 @@ impl Engine {
             folder: options.data_folder,
             last_status: Mutex::default(),
         });
+        #[cfg(feature = "devtools")]
+        {
+            let weak = Arc::downgrade(&inner);
+            inner.devtools.set_on_change(move || {
+                if let Some(inner) = weak.upgrade() {
+                    inner.changed("devtools");
+                }
+            });
+        }
         if let Some(session) = inner.server.session() {
             inner.open(&session)?;
         }
@@ -250,6 +274,10 @@ impl Inner {
 
     /// Whether the answers come from the server.
     pub fn is_remote(&self, feature: &str) -> bool {
+        #[cfg(feature = "devtools")]
+        if feature == "devtools" {
+            return false;
+        }
         feature != "sync" && !self.features.contains_key(feature) && !self.services.contains_key(feature)
     }
 
@@ -261,6 +289,32 @@ impl Inner {
         method: &str,
         payload: &[u8],
     ) -> Result<Vec<u8>> {
+        #[cfg(feature = "devtools")]
+        if feature == "devtools" {
+            let (store, db_path) = {
+                let account = lock(&self.account);
+                match account.as_ref() {
+                    Some(account) => (
+                        Some(account.store.clone()),
+                        Some(
+                            store::path_for(&self.folder, &account.user_id)
+                                .to_string_lossy()
+                                .into_owned(),
+                        ),
+                    ),
+                    None => (None, None),
+                }
+            };
+            let answer = self.devtools.dispatch(method, payload, store.as_deref(), db_path, || {
+                self.tell_status();
+                for name in self.features.keys() {
+                    self.changed(name);
+                }
+                self.changed("sync");
+                self.changed("devtools");
+            })?;
+            return answer.ok_or_else(|| SdkError::new("not_found"));
+        }
         let answer = if feature == "sync" {
             self.dispatch(&(), method, payload).await?
         } else {
@@ -387,7 +441,11 @@ impl Inner {
                 let service = self.services.get(watch.feature.as_str());
                 service.is_some_and(|service| service.depends_on().contains(&feature))
             };
-            if watch.feature == feature || watch.feature == "sync" || depends() {
+            #[cfg(feature = "devtools")]
+            let devtools_watch = watch.feature == "devtools";
+            #[cfg(not(feature = "devtools"))]
+            let devtools_watch = false;
+            if watch.feature == feature || watch.feature == "sync" || devtools_watch || depends() {
                 watch.wake.changed.notify_one();
             }
         }

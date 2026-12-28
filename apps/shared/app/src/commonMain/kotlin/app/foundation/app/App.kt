@@ -67,7 +67,10 @@ fun App(driver: Driver) {
             val navigator = rememberNavigator(NotesPlace, places)
             OwnViewModels {
                 UiTheme(theme, language) {
-                    if (status.signed_in) SignedIn(navigator) else SignInRoute()
+                    Box {
+                        if (status.signed_in) SignedIn(navigator) else SignInRoute()
+                        DevToolsOverlay()
+                    }
                 }
             }
         }

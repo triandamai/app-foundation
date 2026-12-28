@@ -129,5 +129,20 @@ private class Defaults : Preferences {
 
     override fun read(key: String): String? = stored.stringForKey(key)
 
-    override fun write(key: String, value: String?) = stored.setObject(value, forKey = key)
+    override fun write(key: String, value: String?) {
+        if (value == null) stored.removeObjectForKey(key) else stored.setObject(value, forKey = key)
+    }
+
+    override fun all(): Map<String, String> {
+        val domain = NSBundle.mainBundle.bundleIdentifier?.let { stored.persistentDomainForName(it) } ?: return emptyMap()
+        return domain.entries.mapNotNull { (k, v) ->
+            val key = k as? String ?: return@mapNotNull null
+            v?.let { key to it.toString() }
+        }.toMap()
+    }
+
+    override fun clear() {
+        val id = NSBundle.mainBundle.bundleIdentifier ?: return
+        stored.removePersistentDomainForName(id)
+    }
 }

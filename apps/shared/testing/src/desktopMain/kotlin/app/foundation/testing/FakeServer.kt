@@ -4,6 +4,7 @@ import app.foundation.driver.Browser
 import app.foundation.driver.Driver
 import app.foundation.driver.Events
 import app.foundation.driver.Preferences
+import app.foundation.driver.RawCalls
 import app.foundation.driver.Refused
 import app.foundation.proto.ProtoCalls
 import app.foundation.proto.Watched
@@ -23,9 +24,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /** Stands in for the SDK. Tell it what to answer with [on], and see what was asked in [requests]. */
-class FakeServer : ProtoCalls {
+class FakeServer : ProtoCalls, RawCalls {
     val requests = mutableListOf<Any>()
     private val answers = mutableMapOf<String, suspend (Any) -> Any>()
+    private val rawAnswers = mutableMapOf<String, suspend (ByteArray) -> ByteArray>()
     private val events = Events()
     private val changes = MutableStateFlow(0)
     private val stored = mutableMapOf<String, String>()
@@ -45,11 +47,16 @@ class FakeServer : ProtoCalls {
             override fun write(key: String, value: String?) {
                 if (value == null) stored.remove(key) else stored[key] = value
             }
+            override fun all(): Map<String, String> = stored.toMap()
+            override fun clear() {
+                stored.clear()
+            }
         },
         browser = object : Browser {
             override suspend fun visit(page: (to: String) -> String) = website(page("app"))
         },
         files = files,
+        raw = this,
     )
 
     init {
@@ -62,6 +69,30 @@ class FakeServer : ProtoCalls {
             Place((all.find { it.id == chosen } ?: all.first { it.personal }).id)
         }
     }
+
+    fun onRaw(path: String, answer: suspend (ByteArray) -> ByteArray) {
+        rawAnswers[path] = answer
+    }
+
+    override suspend fun send(feature: String, method: String, payload: ByteArray): ByteArray {
+        val path = "$feature/$method"
+        val handler = rawAnswers[path] ?: throw Refused("no_answer_for_$path")
+        return try {
+            handler(payload)
+        } finally {
+            changed()
+        }
+    }
+
+    override fun watch(feature: String, method: String, payload: ByteArray): Flow<Watched<ByteArray>> = changes.map {
+        val path = "$feature/$method"
+        try {
+            val handler = rawAnswers[path] ?: throw Refused("no_answer_for_$path")
+            Watched(handler(payload))
+        } catch (refused: Refused) {
+            Watched(problem = refused.key)
+        }
+    }.distinctUntilChanged()
 
     /** [path] is such as `notes/Create`. Throw [Refused] to refuse. */
     @Suppress("UNCHECKED_CAST")

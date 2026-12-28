@@ -21,6 +21,7 @@ tink = "1.18.0"
 java-keyring = "1.0.4"
 filekit = "0.17.1"
 wire = "7.2.2"
+serialization = "1.8.1"
 junit4 = "4.13.2"
 
 [libraries]
@@ -58,6 +59,7 @@ gradle-plugin-compose = { module = "org.jetbrains.compose:compose-gradle-plugin"
 gradle-plugin-compose-compiler = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 
 wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
