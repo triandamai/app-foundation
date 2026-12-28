@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use foundation_proto::notes::CreateNote;
-use foundation_proto::realtime::Change;
+use foundation_proto::realtime::{Change, ChangeList};
 use prost::Message;
 
 use super::*;
@@ -190,4 +190,377 @@ fn local_db_lists_tables_reads_rows_runs_sql_and_deletes() {
     assert!(after_clear.rows.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn mock(path: &str, reply: &str) -> SaveMockRequest {
+    SaveMockRequest {
+        path: path.into(),
+        reply: reply.into(),
+        confirmed: true,
+        ..SaveMockRequest::default()
+    }
+}
+
+fn refusing(path: &str, error: &str) -> SaveMockRequest {
+    SaveMockRequest {
+        error: error.into(),
+        ..mock(path, "error")
+    }
+}
+
+fn reply(devtools: &DevTools, path: &str) -> Option<Reply> {
+    devtools.mock_for(path, false).map(|answer| answer.reply)
+}
+
+#[test]
+fn a_mock_answers_its_own_path_and_a_star_every_method() {
+    let devtools = DevTools::new();
+    assert!(devtools.mock_for("notes/Update", false).is_none());
+
+    devtools.save_mock(mock("notes/*", "offline"));
+    devtools.save_mock(refusing("notes/Update", "version_conflict"));
+
+    // The exact one wins, whichever was made first.
+    assert_eq!(
+        reply(&devtools, "notes/Update"),
+        Some(Reply::Refused(409, "version_conflict"))
+    );
+    assert_eq!(reply(&devtools, "notes/Create"), Some(Reply::Offline));
+    assert_eq!(reply(&devtools, "notesy/Create"), None);
+
+    let list = devtools.list_mocks();
+    assert!(list.on);
+    assert_eq!(list.items[0].path, "notes/Update");
+    assert_eq!((list.items[0].used, list.items[1].used), (1, 1));
+}
+
+#[test]
+fn mocks_can_be_switched_off_one_by_one_or_together() {
+    let devtools = DevTools::new();
+    let id = devtools.save_mock(mock("notes/List", "offline")).id;
+
+    devtools.set_mock(id, false);
+    assert_eq!(reply(&devtools, "notes/List"), None);
+    devtools.set_mock(id, true);
+    devtools.set_mocks(false);
+    assert_eq!(reply(&devtools, "notes/List"), None);
+    assert!(devtools.list_mocks().items[0].on, "it keeps its own switch");
+    devtools.set_mocks(true);
+    assert_eq!(reply(&devtools, "notes/List"), Some(Reply::Offline));
+
+    devtools.delete_mock(id);
+    assert!(devtools.list_mocks().items.is_empty());
+}
+
+#[test]
+fn a_path_has_one_mock_and_saving_switches_it_on() {
+    let devtools = DevTools::new();
+    let first = devtools.save_mock(mock("notes/List", "offline")).id;
+    devtools.set_mocks(false);
+    let second = devtools.save_mock(refusing("notes/List", "limited")).id;
+    assert_eq!(first, second);
+    assert_eq!(reply(&devtools, "notes/List"), Some(Reply::Refused(429, "limited")));
+
+    // Moved to another path, it no longer answers the first.
+    devtools.save_mock(SaveMockRequest {
+        id: first,
+        ..refusing("notes/Get", "internal")
+    });
+    assert_eq!(reply(&devtools, "notes/List"), None);
+    assert_eq!(reply(&devtools, "notes/Get"), Some(Reply::Refused(500, "internal")));
+}
+
+#[test]
+fn a_mock_that_cannot_work_is_not_saved() {
+    let devtools = DevTools::new();
+    for path in [
+        "",
+        "notes",
+        "notes/",
+        "/List",
+        "storage/files/1",
+        "accounts/Refresh",
+        "notes/Li st",
+    ] {
+        assert_eq!(devtools.save_mock(mock(path, "offline")).problem, "path", "{path}");
+    }
+    assert_eq!(devtools.save_mock(refusing("notes/List", "teapot")).problem, "reply");
+    let broken = SaveMockRequest {
+        body: "1: \"fine\"\n2: what".into(),
+        ..mock("notes/List", "success")
+    };
+    let saved = devtools.save_mock(broken);
+    assert_eq!((saved.problem, saved.line), ("body", 2));
+    assert!(devtools.list_mocks().items.is_empty());
+}
+
+#[test]
+fn faking_a_save_asks_first() {
+    let devtools = DevTools::new();
+    let unasked = |path: &str, reply: &str| SaveMockRequest {
+        confirmed: false,
+        ..mock(path, reply)
+    };
+    for path in ["notes/Update", "notes/*", "accounts/UpdateMe", "workspaces/Create"] {
+        assert!(
+            devtools.save_mock(unasked(path, "success")).needs_confirmation,
+            "{path}"
+        );
+    }
+    assert!(devtools.list_mocks().items.is_empty());
+    assert!(!devtools.save_mock(unasked("notes/List", "success")).needs_confirmation);
+    assert!(
+        !devtools
+            .save_mock(unasked("notes/Create", "offline"))
+            .needs_confirmation
+    );
+}
+
+#[test]
+fn nobody_is_signed_out_by_a_mock() {
+    let devtools = DevTools::new();
+    devtools.save_mock(refusing("*/*", "signed_out"));
+    devtools.save_mock(refusing("accounts/*", "signed_out"));
+    devtools.save_mock(refusing("notes/List", "signed_out"));
+    assert_eq!(reply(&devtools, "notes/List"), Some(Reply::Refused(401, "signed_out")));
+    // Asked again with fresh tokens.
+    assert!(devtools.mock_for("notes/List", true).is_none());
+    assert!(devtools.mock_for("accounts/Refresh", false).is_none());
+}
+
+#[test]
+fn a_body_survives_being_shown_and_written_back() {
+    let change = Change {
+        seq: 42,
+        feature: "notes".into(),
+        entity_id: "note-9".into(),
+        operation: 1,
+        version: 3,
+    };
+    let list = ChangeList {
+        items: vec![change.clone(), change],
+        latest_seq: -1,
+        reload: true,
+        more: false,
+    };
+    let note = CreateNote {
+        id: "note-1".into(),
+        title: "Say \"hi\" \\ to Zoë\n\tand 🐈".into(),
+        ..CreateNote::default()
+    };
+    // Raw bytes, and both fixed sizes.
+    let odd = [
+        &[0x0a, 0x03, 0xff, 0x00, 0xfe][..],
+        &[0x15, 1, 2, 3, 4],
+        &[0x19, 1, 2, 3, 4, 5, 6, 7, 8],
+        &[0x22, 0],
+    ]
+    .concat();
+    for bytes in [list.encode_to_vec(), note.encode_to_vec(), odd, vec![]] {
+        let text = format_body(&bytes, true);
+        assert_eq!(parse_body(&text), Ok(bytes), "{text}");
+    }
+    assert_eq!(parse_body("1: {\n  2: 7\n}"), Ok(vec![0x0a, 2, 0x10, 7]));
+    assert_eq!(parse_body("1 {\n  2: 7\n"), Err(1));
+    assert_eq!(parse_body("}"), Err(1));
+    assert_eq!(parse_body("0: 1"), Err(1));
+}
+
+#[test]
+fn what_belongs_to_one_change_has_a_link_in_common() {
+    let devtools = DevTools::new();
+    let update = foundation_proto::notes::UpdateNote {
+        id: "note-9".into(),
+        base_version: 14,
+        ..Default::default()
+    };
+    devtools.start_http("POST", "u", "notes/Update", "", vec![], &update.encode_to_vec(), true);
+
+    let signal = foundation_proto::realtime::Signal { seq: 42 }.encode_to_vec();
+    devtools.record_realtime("message", "workspace/ws-1/events", "", &signal);
+
+    let request = foundation_proto::realtime::ChangesRequest {
+        workspace_id: "ws-1".into(),
+        after_seq: 41,
+    };
+    let id = devtools.start_http(
+        "POST",
+        "u",
+        "realtime/Changes",
+        "",
+        vec![],
+        &request.encode_to_vec(),
+        true,
+    );
+    let answer = ChangeList {
+        items: vec![Change {
+            seq: 42,
+            feature: "notes".into(),
+            entity_id: "note-9".into(),
+            version: 15,
+            ..Change::default()
+        }],
+        latest_seq: 42,
+        ..ChangeList::default()
+    };
+    devtools.finish_http(id, 200, vec![], &answer.encode_to_vec(), true, None);
+
+    let http = devtools.list_http().items;
+    let live = devtools.list_realtime().items;
+    assert_eq!(http[1].links, ["notes/note-9"]);
+    assert_eq!(live[0].links, ["ws-1#42"]);
+    assert_eq!(http[0].links, ["notes/note-9", "ws-1#42"]);
+    let changed = &http[0].changed;
+    assert_eq!(changed.len(), 1);
+    assert_eq!(
+        (
+            changed[0].feature.as_str(),
+            changed[0].id.as_str(),
+            changed[0].version,
+            changed[0].deleted
+        ),
+        ("notes", "note-9", 15, false)
+    );
+
+    devtools.start_http("POST", "u", "notes/List", "", vec![], &update.encode_to_vec(), true);
+    assert!(
+        devtools.list_http().items[0].links.is_empty(),
+        "reading changes nothing"
+    );
+}
+
+fn temporary_store() -> (Store, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("devtools-test-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    (Store::open(&dir.join("user.db")).unwrap(), dir)
+}
+
+#[test]
+fn a_statement_that_changes_something_asks_first() {
+    let (store, dir) = temporary_store();
+    let devtools = DevTools::new();
+    let changes = AtomicUsize::new(0);
+    let run = |sql: &str, confirmed: bool| -> QueryResult {
+        let request = serde_json::json!({ "sql": sql, "confirmed": confirmed }).to_string();
+        let answer = devtools.dispatch("RunSql", request.as_bytes(), Some(&store), None, || {
+            changes.fetch_add(1, Ordering::Relaxed);
+        });
+        serde_json::from_slice(&answer.unwrap().unwrap()).unwrap()
+    };
+    let insert = "INSERT INTO places VALUES ('ws-1', 1) RETURNING seq";
+    assert!(run(insert, false).needs_confirmation);
+    assert_eq!(run("SELECT count(*) FROM places", false).rows[0].values, ["0"]);
+    assert_eq!(changes.load(Ordering::Relaxed), 0);
+
+    let done = run(insert, true);
+    assert!(!done.needs_confirmation);
+    assert_eq!(changes.load(Ordering::Relaxed), 1);
+    assert_eq!(run("SELECT count(*) FROM places", false).rows[0].values, ["1"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn rows_come_newest_first_and_records_say_how_they_stand() {
+    let (store, dir) = temporary_store();
+    store
+        .write(|tx| {
+            for id in ["synced", "waiting", "conflict", "refused"] {
+                tx.execute(
+                    "INSERT INTO records (feature, id, workspace_id, version) VALUES ('notes', ?1, 'ws-1', 1)",
+                    [id],
+                )?;
+            }
+            tx.execute(
+                "INSERT INTO outbox (command_id, feature, method, workspace_id, entity_id, payload)
+                 VALUES ('c', 'notes', 'Update', 'ws-1', 'waiting', x'')",
+                [],
+            )?;
+            for (id, key) in [("conflict", "version_conflict"), ("refused", "title_too_long")] {
+                tx.execute(
+                    "INSERT INTO problems (feature, workspace_id, entity_id, key, record, created_at_ms)
+                     VALUES ('notes', 'ws-1', ?1, ?2, x'', 0)",
+                    [id, key],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let rows = read_table(&store, "records", 50, 0).unwrap();
+    let states: Vec<&str> = rows.rows.iter().map(|row| row.state.as_str()).collect();
+    assert_eq!(states, ["refused", "conflict", "waiting", "synced"]);
+    assert_eq!(read_table(&store, "outbox", 50, 0).unwrap().rows[0].state, "");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_long_value_with_accents_is_cut_between_letters() {
+    let note = CreateNote {
+        title: "é".repeat(200),
+        ..CreateNote::default()
+    };
+    assert!(format_blob(&note.encode_to_vec()).ends_with('…'));
+}
+
+#[test]
+fn a_stored_message_keeps_its_lines() {
+    // Field 1 holds a message with "a" and 3.
+    let bytes = [0x0a, 0x05, 0x0a, 0x01, b'a', 0x10, 0x03];
+    assert_eq!(format_blob(&bytes), "[blob 7 B]\n1 {\n  1: \"a\"\n  2: 3\n}");
+}
+
+#[test]
+fn the_live_connection_tells_how_it_is() {
+    let devtools = DevTools::new();
+    let now = || devtools.list_realtime().connection;
+    assert_eq!(now().state, "off");
+
+    devtools.live_connecting("localhost:1883", &["user/u-1".into(), "workspace/ws-1".into()], 5_000);
+    let connecting = now();
+    assert_eq!(
+        (connecting.state, connecting.address.as_str()),
+        ("connecting", "localhost:1883")
+    );
+    assert_eq!(connecting.topics, ["user/u-1", "workspace/ws-1"]);
+
+    devtools.live_online();
+    let online = now();
+    assert_eq!((online.state, online.renews_at_ms), ("online", 5_000));
+    assert!(online.since_ms > 0);
+
+    devtools.live_lost("timeout", "Connection lost: Network timeout");
+    devtools.live_waiting(std::time::Duration::from_secs(4));
+    let waiting = now();
+    assert_eq!((waiting.state, waiting.reason), ("waiting", "timeout"));
+    assert!(waiting.retry_at_ms > now_ms() + 3_000);
+    let list = devtools.list_realtime();
+    assert_eq!(
+        (list.items[0].kind.as_str(), list.items[0].reason.as_str()),
+        ("error", "timeout")
+    );
+
+    devtools.live_connecting("localhost:1883", &[], 9_000);
+    devtools.live_online();
+    assert_eq!((now().reason, now().retry_at_ms), ("", 0));
+    devtools.live_off("Signed out");
+    assert_eq!(now().state, "off");
+}
+
+#[tokio::test]
+async fn asking_to_retry_ends_the_wait() {
+    let devtools = Arc::new(DevTools::new());
+    let waiting = tokio::spawn({
+        let devtools = devtools.clone();
+        async move { devtools.live_wait(std::time::Duration::from_secs(60)).await }
+    });
+    while devtools.list_realtime().connection.state != "waiting" {
+        tokio::task::yield_now().await;
+    }
+    devtools
+        .dispatch("RetryRealtime", b"{}", None, None, || {})
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
 }

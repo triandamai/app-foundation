@@ -61,16 +61,13 @@ fun App(driver: Driver) {
         val theme by appearance.theme.collectAsStateWithLifecycle()
         val language by appearance.language.collectAsStateWithLifecycle()
         val status by driver.status.collectAsStateWithLifecycle()
-        // Nothing of one person is left on screen for the next.
-        key(status.signed_in) {
-            // Outside the theme, which draws everything anew in another language.
-            val navigator = rememberNavigator(NotesPlace, places)
-            OwnViewModels {
-                UiTheme(theme, language) {
-                    Box {
-                        if (status.signed_in) SignedIn(navigator) else SignInRoute()
-                        DevToolsOverlay()
-                    }
+        WithDevTools {
+            // Nothing of one person is left on screen for the next.
+            key(status.signed_in) {
+                // Outside the theme, which draws everything anew in another language.
+                val navigator = rememberNavigator(NotesPlace, places)
+                OwnViewModels {
+                    UiTheme(theme, language) { if (status.signed_in) SignedIn(navigator) else SignInRoute() }
                 }
             }
         }

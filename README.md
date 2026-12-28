@@ -20,7 +20,7 @@ Every new product spends weeks or months solving the same hard plumbing before t
 | **True offline-first + real-time** | Apps read and write locally in SQLite first (instant UI, zero spinners), queue writes safely, and stay in sync live over MQTT. |
 | **One schema for every platform** | Define messages once in `proto/` and generate type-safe Rust, Kotlin, and TypeScript clients with breaking-change checks in CI. |
 | **One design system everywhere** | Color, spacing, and typography tokens live in `web/src/lib/ui/tokens.css` and sync automatically to Compose, with Light/Dark themes and EN/ID localization. |
-| **Debug-only DevTools, zero release bloat** | Inspect HTTP traffic, MQTT realtime events, persisted preferences, and local SQLite tables right inside debug builds — completely stripped at compile time from release builds for security and size. |
+| **Debug-only DevTools, zero release bloat** | Follow HTTP traffic and MQTT events in one timeline, fake server replies, and inspect preferences and local SQLite tables right inside debug builds — completely stripped at compile time from release builds for security and size. |
 | **Safe to retry, safe to evolve** | Idempotent commands, durable Postgres change logs, conflict handling, and tombstones prevent lost edits or resurrected deletes. |
 
 ## What's included
@@ -30,11 +30,11 @@ Every new product spends weeks or months solving the same hard plumbing before t
 - **Live Updates (`infra/`, `backend/`)**: Direct MQTT via EMQX with short-lived, topic-scoped JWTs backed by a Postgres change log so devices catch up seamlessly after going offline.
 - **Native Apps (`apps/`)**: Compose Multiplatform for Android, iOS, macOS, Windows, and Linux with MVVM, Koin, Navigation 3, and screenshot tests across phone, tablet, and desktop sizes.
 - **Website (`web/`)**: SvelteKit on Cloudflare Workers with httpOnly session cookies, live MQTT over WebSocket, and a `/ds` component showcase.
-- **Debug-only DevTools (`apps/shared/devtools`, Rust `devtools` feature)**: Floating in-app inspector (like Chucker / Netfox) available only in debug builds:
-  - **Network**: Inspect every API HTTP call and file upload/download (headers with redacted auth tokens, status, latency, size, and decoded Protobuf payloads).
-  - **Realtime**: Watch live MQTT connection state, subscriptions, and incoming change messages.
-  - **Persist**: View, add, edit, delete, and clear device preferences alongside live sync status.
-  - **Local DB**: Browse SQLite tables and row counts, delete rows, clear tables, and run custom SQL queries.
+- **Debug-only DevTools (`apps/devtools`, Rust `devtools` feature)**: Floating inspector (like Chucker / Netfox) available only in debug builds. A library with its own design system, independent of the app ([guide](apps/devtools/README.md)):
+  - **Activity**: One timeline of API calls, file transfers and live MQTT messages, with what belongs to the same change joined together. Shows headers with redacted auth tokens, status, latency, size and decoded Protobuf payloads.
+  - **Live watcher**: See live messages arrive in a small window while using the app, with the state of the connection and what each message led to.
+  - **Mocks**: Fake a server reply (a success, an error or no connection, with a delay) to test the app without touching the backend. They switch off when the app restarts.
+  - **Storage**: Sync status, device preferences and the local SQLite tables. Edit, delete, clear or run a query.
 - **Engineering Guardrails (`plugins/foundation/`)**: Reusable coding-agent rules and skills for TDD, design consistency, visual verification, and branching/release flow.
 
 ## Repository layout
@@ -96,7 +96,7 @@ Run the desktop app:
 cd apps && ./gradlew :desktopApp:run
 ```
 
-> Tip: Pass `-Papp.folder=/tmp/second` to run a second desktop instance with its own account and watch live sync between them. Tap the **DevTools** pill in debug builds to inspect HTTP, realtime MQTT events, preferences, and SQLite.
+> Tip: Pass `-Papp.folder=/tmp/second` to run a second desktop instance with its own account and watch live sync between them. Tap the **DevTools** button at the edge in debug builds to follow requests and live updates, fake server replies, and look into preferences and SQLite. Drag it to move it; hold it for more. On a computer it opens in a window of its own, which fades while you use the app.
 
 For mobile, open `apps/` in Android Studio (`./gradlew :androidApp:installDebug`) or `apps/iosApp/iosApp.xcodeproj` in Xcode.
 

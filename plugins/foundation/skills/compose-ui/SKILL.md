@@ -16,6 +16,7 @@ Read `DESIGN.md` for how things should look. Copy `apps/shared/feature/notes` fo
 | `apps/shared/navigation` | `Navigator`, and two panes on a wide screen |
 | `apps/shared/files` | Attaching, showing and opening files, for any feature |
 | `apps/shared/testing` | A pretend server and pictures of screens |
+| `apps/devtools` | The debug-only inspector, a library of its own. It uses nothing from `apps/shared`, and only `DevToolsEntry.kt` in `apps/shared/app` connects it |
 | `apps/shared/app` | Joins the features: their Koin modules (`Modules.kt`), places (`Places.kt`) and entries (`App.kt`) |
 | `apps/androidApp`, `apps/iosApp`, `apps/desktopApp` | Only what starts the app on that system |
 
