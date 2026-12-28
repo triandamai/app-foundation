@@ -22,6 +22,11 @@ fun reasonText(key: String): String = stringResource(
         "account_exists" -> Res.string.reason_account_exists
         "google_failed" -> Res.string.reason_google_failed
         "google_unsure" -> Res.string.reason_google_unsure
+        "github_failed" -> Res.string.reason_github_failed
+        "provider_unsure" -> Res.string.reason_provider_unsure
+        "provider_disabled" -> Res.string.reason_provider_disabled
+        "account_suspended" -> Res.string.reason_account_suspended
+        "maintenance_mode" -> Res.string.reason_maintenance_mode
         "no_browser" -> Res.string.reason_no_browser
         "no_account" -> Res.string.reason_no_account
         "name_required" -> Res.string.reason_name_required

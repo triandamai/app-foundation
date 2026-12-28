@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import app.foundation.proto.sync.SyncStatus
 import app.foundation.testing.FakeServer
@@ -102,32 +103,32 @@ class DevToolsScreenTest {
             // Realtime tab
             onNodeWithText("Realtime").performClick()
             seen("Live updates connected").assertIsDisplayed()
-            seen("Incoming publish (42 B)").performClick()
+            seen("Incoming publish (42 B) · 42 B").performClick()
             seen("Payload").assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
 
             // Persist tab
             onNodeWithText("Persist").performClick()
-            seen("theme").assertIsDisplayed()
-            onNode(hasSetTextAction() and hasContentDescription("Key")).performTextInput("debug_flag")
-            onNode(hasSetTextAction() and hasContentDescription("Value")).performTextInput("on")
-            onNodeWithText("Save").performClick()
+            seen("theme").performScrollTo().assertIsDisplayed()
+            onNode(hasSetTextAction() and hasContentDescription("Key")).performScrollTo().performTextInput("debug_flag")
+            onNode(hasSetTextAction() and hasContentDescription("Value")).performScrollTo().performTextInput("on")
+            onNodeWithText("Save").performScrollTo().performClick()
             assertEquals("on", server.driver.preferences.read("debug_flag"))
-            seen("debug_flag").assertIsDisplayed()
-            onNodeWithText("Clear all").performClick()
+            seen("debug_flag").performScrollTo().assertIsDisplayed()
+            onNodeWithText("Clear all").performScrollTo().performClick()
             assertNull(server.driver.preferences.read("theme"))
 
             // Local DB tab
             onNodeWithText("Local DB").performClick()
-            seen("places").performClick()
+            seen("places").performScrollTo().performClick()
             seen("ws-1").assertIsDisplayed()
-            onNodeWithText("Clear table").performClick()
+            onNodeWithText("Clear table").performScrollTo().performClick()
             seen("This table has no rows.").assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
 
-            onNode(hasSetTextAction() and hasContentDescription("SQL console")).performTextInput("SELECT COUNT(*) AS cnt FROM records")
-            onNodeWithText("Run SQL").performClick()
-            seen("cnt").assertIsDisplayed()
+            onNode(hasSetTextAction() and hasContentDescription("SQL console")).performScrollTo().performTextInput("SELECT COUNT(*) AS cnt FROM records")
+            onNodeWithText("Run SQL").performScrollTo().performClick()
+            seen("cnt").performScrollTo().assertIsDisplayed()
         }
     }
 

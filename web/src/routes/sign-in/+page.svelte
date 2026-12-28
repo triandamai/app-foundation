@@ -8,6 +8,10 @@
 <SignInForm
 	start={data.create ? 'create' : 'sign-in'}
 	google={data.google}
+	github={data.github}
+	emailPassword={data.emailPassword}
+	emailCode={data.emailCode}
+	maintenance={data.maintenance}
 	problem={data.problem}
 	ondone={() => location.assign('/notes')}
 />

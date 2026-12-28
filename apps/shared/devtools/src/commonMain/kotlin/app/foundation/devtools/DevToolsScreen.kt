@@ -584,7 +584,7 @@ private fun SqlResultTable(result: DbQueryResult, onDeleteRow: ((Long) -> Unit)?
                     if (onDeleteRow != null) {
                         val rowid = row.values.firstOrNull()?.toLongOrNull()
                         if (rowid != null) {
-                            UiIconButton(Icons.Trash, deleteLabel) { onDeleteRow(rowid) }
+                            UiIconButton(Icons.Trash, deleteLabel, onClick = { onDeleteRow(rowid) })
                         } else {
                             Spacer(Modifier.width(44.dp))
                         }

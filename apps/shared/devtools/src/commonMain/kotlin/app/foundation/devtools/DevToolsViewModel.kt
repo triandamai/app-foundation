@@ -62,21 +62,21 @@ class DevToolsViewModel(private val driver: Driver) : ViewModel(), DevToolsActio
         }
         viewModelScope.launch {
             driver.raw.watch("devtools", "ListHttp").collect { watched ->
-                val bytes = watched.value ?: return@collect
+                val bytes = watched.answer ?: return@collect
                 runCatching { json.decodeFromString<HttpLogListPayload>(bytes.decodeToString()) }
                     .onSuccess { list -> _state.update { it.copy(httpLogs = list.items) } }
             }
         }
         viewModelScope.launch {
             driver.raw.watch("devtools", "ListRealtime").collect { watched ->
-                val bytes = watched.value ?: return@collect
+                val bytes = watched.answer ?: return@collect
                 runCatching { json.decodeFromString<RealtimeLogListPayload>(bytes.decodeToString()) }
                     .onSuccess { list -> _state.update { it.copy(realtimeLogs = list.items) } }
             }
         }
         viewModelScope.launch {
             driver.raw.watch("devtools", "ListTables").collect { watched ->
-                val bytes = watched.value ?: return@collect
+                val bytes = watched.answer ?: return@collect
                 runCatching { json.decodeFromString<TableListPayload>(bytes.decodeToString()) }
                     .onSuccess { payload ->
                         _state.update { current ->
