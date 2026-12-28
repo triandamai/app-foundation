@@ -744,7 +744,7 @@ dependencies = [
 name = "foundation-admin"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "async-trait",
  "foundation-auth",
  "foundation-core",
  "foundation-proto",

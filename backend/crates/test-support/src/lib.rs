@@ -231,6 +231,14 @@ impl TestApp {
         .expect("assign admin staff");
     }
 
+    pub async fn bootstrap_super_admin(&self, email: &str) -> bool {
+        self.state
+            .admin
+            .bootstrap_super_admin(email)
+            .await
+            .expect("bootstrap super admin")
+    }
+
     pub async fn post(&self, path: &str, token: Option<&str>, body: Vec<u8>) -> Answer {
         self.post_with_id(path, token, None, body).await
     }

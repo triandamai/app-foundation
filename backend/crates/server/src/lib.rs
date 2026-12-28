@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use foundation_admin::Admin;
+use foundation_admin::{Admin, AdminFeature};
 use foundation_auth::Accounts;
 use foundation_core::config::Config;
 use foundation_core::{Authenticate, Feature, Redis};
@@ -31,7 +31,6 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct AppState {
     pub db: PgPool,
     pub auth: Arc<dyn Authenticate>,
-    pub accounts: Arc<Accounts>,
     pub admin: Admin,
     pub features: Arc<HashMap<&'static str, Box<dyn Feature>>>,
     pub timeout: Duration,
@@ -89,9 +88,11 @@ impl AppState {
         }
         let accounts = Accounts::new(db.clone(), redis.clone(), mailer.clone(), &token_secret, google, github)?;
         let admin = Admin::new(db.clone(), accounts.registry(), storage);
+        let accounts = Arc::new(accounts);
         let files = Files::with_shared_storage(db.clone(), admin.storage_handle(), WITH_FILES);
         let mut features: Vec<Box<dyn Feature>> = vec![
-            Box::new(accounts.clone()),
+            Box::new((*accounts).clone()),
+            Box::new(AdminFeature::new(admin.clone(), accounts.clone())),
             Box::new(Workspaces::new(db.clone(), redis, mailer)),
             Box::new(Realtime::new(
                 db.clone(),
@@ -114,11 +115,9 @@ impl AppState {
                 "two features are called {name}"
             );
         }
-        let accounts = Arc::new(accounts);
         Ok(Self {
             db,
-            auth: accounts.clone(),
-            accounts,
+            auth: accounts,
             admin,
             features: Arc::new(by_name),
             timeout: REQUEST_TIMEOUT,
