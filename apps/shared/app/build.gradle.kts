@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.foundation.compose)
 }
 
-// DevTools is strictly debug-only: release builds never depend on :shared:devtools.
+// DevTools is strictly debug-only: release builds never depend on :devtools.
 val includeDevTools = !buildsRelease() && !providers.gradleProperty("app.release").map(String::toBoolean).getOrElse(false)
 
 kotlin {
@@ -25,7 +25,7 @@ kotlin {
                 implementation(projects.shared.feature.account)
                 implementation(projects.shared.feature.notes)
                 implementation(projects.shared.feature.settings)
-                if (includeDevTools) implementation(projects.shared.devtools)
+                if (includeDevTools) implementation(projects.devtools)
                 implementation(libs.navigation3.ui)
                 implementation(libs.lifecycle.viewmodel.compose)
                 implementation(libs.lifecycle.runtime.compose)
