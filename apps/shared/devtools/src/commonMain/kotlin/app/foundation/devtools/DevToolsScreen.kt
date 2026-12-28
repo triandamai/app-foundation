@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -556,37 +557,40 @@ private fun TableDetailView(
 private fun SqlResultTable(result: DbQueryResult, onDeleteRow: ((Long) -> Unit)?) {
     val deleteLabel = stringResource(Res.string.delete)
     UiCard {
-        Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Row(
-                Modifier
-                    .background(Ui.colors.surface2)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                result.columns.forEach { column ->
-                    UiText(column, Modifier.width(120.dp), style = Ui.smallTitle, maxLines = 1)
-                }
-                if (onDeleteRow != null) {
-                    Spacer(Modifier.width(44.dp))
-                }
-            }
-            result.rows.forEach { row ->
-                UiDivider()
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Column(Modifier.width(IntrinsicSize.Max)) {
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Ui.colors.surface2)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    row.values.forEach { cell ->
-                        UiText(cell, Modifier.width(120.dp), style = Ui.small, maxLines = 3)
+                    result.columns.forEach { column ->
+                        UiText(column, Modifier.width(120.dp), style = Ui.smallTitle, maxLines = 1)
                     }
                     if (onDeleteRow != null) {
-                        val rowid = row.values.firstOrNull()?.toLongOrNull()
-                        if (rowid != null) {
-                            UiIconButton(Icons.Trash, deleteLabel, onClick = { onDeleteRow(rowid) })
-                        } else {
-                            Spacer(Modifier.width(44.dp))
+                        Spacer(Modifier.width(44.dp))
+                    }
+                }
+                result.rows.forEach { row ->
+                    UiDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.values.forEach { cell ->
+                            UiText(cell, Modifier.width(120.dp), style = Ui.small, maxLines = 3)
+                        }
+                        if (onDeleteRow != null) {
+                            val rowid = row.values.firstOrNull()?.toLongOrNull()
+                            if (rowid != null) {
+                                UiIconButton(Icons.Trash, deleteLabel, onClick = { onDeleteRow(rowid) })
+                            } else {
+                                Spacer(Modifier.width(44.dp))
+                            }
                         }
                     }
                 }
