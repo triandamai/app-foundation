@@ -51,6 +51,18 @@ pub struct Google {
     pub token_url: String,
 }
 
+/// Signing in with GitHub. Left out when there are no keys for it.
+#[derive(Clone)]
+pub struct GitHub {
+    pub client_id: String,
+    pub client_secret: String,
+    /// GitHub sends people back to `/github/callback` there.
+    pub website_url: String,
+    pub auth_url: String,
+    pub token_url: String,
+    pub api_url: String,
+}
+
 /// S3-compatible storage for files. Left out when nothing is set, and then nobody can add files.
 #[derive(Clone)]
 pub struct Storage {
@@ -76,7 +88,9 @@ pub struct Config {
     pub broker: Broker,
     pub smtp: Option<Smtp>,
     pub google: Option<Google>,
+    pub github: Option<GitHub>,
     pub storage: Option<Storage>,
+    pub admin_bootstrap_email: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -121,7 +135,9 @@ impl Config {
         }
         let smtp = settings.smtp(environment);
         let google = settings.google(environment);
+        let github = settings.github(environment);
         let storage = settings.storage(environment);
+        let admin_bootstrap_email = settings.optional("ADMIN_BOOTSTRAP_EMAIL").map(|e| e.to_lowercase());
         if !settings.problems.is_empty() {
             return Err(ConfigError(settings.problems));
         }
@@ -134,7 +150,9 @@ impl Config {
             broker,
             smtp,
             google,
+            github,
             storage,
+            admin_bootstrap_email,
         })
     }
 }
@@ -147,7 +165,9 @@ impl fmt::Debug for Config {
             .field("port", &self.port)
             .field("smtp_host", &self.smtp.as_ref().map(|smtp| &smtp.host))
             .field("google", &self.google.is_some())
+            .field("github", &self.github.is_some())
             .field("storage", &self.storage.is_some())
+            .field("admin_bootstrap_email", &self.admin_bootstrap_email.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -264,6 +284,35 @@ impl Settings<'_> {
             website_url: self.address("WEBSITE_URL", safe).trim_end_matches('/').to_owned(),
             auth_url,
             token_url,
+        })
+    }
+
+    fn github(&mut self, environment: Environment) -> Option<GitHub> {
+        if self.optional("GITHUB_CLIENT_ID").is_none() && self.optional("GITHUB_CLIENT_SECRET").is_none() {
+            return None;
+        }
+        let safe: &[&str] = match environment {
+            Environment::Production => &["https://"],
+            Environment::Development => &["https://", "http://localhost"],
+        };
+        let mut page = |name: &str, usual: &str| match (self.optional(name), environment) {
+            (Some(address), Environment::Development) => address,
+            (Some(_), Environment::Production) => {
+                self.problems.push(format!("{name} is for development only"));
+                usual.to_owned()
+            }
+            (None, _) => usual.to_owned(),
+        };
+        let auth_url = page("GITHUB_AUTH_URL", "https://github.com/login/oauth/authorize");
+        let token_url = page("GITHUB_TOKEN_URL", "https://github.com/login/oauth/access_token");
+        let api_url = page("GITHUB_API_URL", "https://api.github.com");
+        Some(GitHub {
+            client_id: self.required("GITHUB_CLIENT_ID"),
+            client_secret: self.required("GITHUB_CLIENT_SECRET"),
+            website_url: self.address("WEBSITE_URL", safe).trim_end_matches('/').to_owned(),
+            auth_url,
+            token_url,
+            api_url: api_url.trim_end_matches('/').to_owned(),
         })
     }
 

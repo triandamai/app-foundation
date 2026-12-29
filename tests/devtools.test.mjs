@@ -24,30 +24,51 @@ test('Gradle passes --features devtools to Cargo only in debug builds', () => {
   assert.equal(totalDevtoolsFeature.length, 4, 'devtools should only appear in the two guarded branches and two input properties');
 });
 
-test('App module excludes :shared:devtools and uses no-op releaseMain in release builds', () => {
+test('Release builds of the app leave the DevTools library out', () => {
   const appGradle = read('apps/shared/app/build.gradle.kts');
   assert.match(appGradle, /val includeDevTools = !buildsRelease\(\) && !providers\.gradleProperty\("app\.release"\)/);
-  assert.match(appGradle, /if \(includeDevTools\) implementation\(projects\.shared\.devtools\)/);
+  assert.match(appGradle, /if \(includeDevTools\) implementation\(projects\.devtools\)/);
   assert.match(appGradle, /src\/debugMain\/kotlin.*src\/releaseMain\/kotlin/);
 
   const releaseStub = read('apps/shared/app/src/releaseMain/kotlin/app/foundation/app/DevToolsEntry.kt');
-  assert.doesNotMatch(releaseStub, /app\.foundation\.devtools/);
-  assert.match(releaseStub, /fun devToolsModules\(\): List<Module> = emptyList\(\)/);
-  assert.match(releaseStub, /fun DevToolsOverlay\(\) = Unit/);
+  assert.doesNotMatch(releaseStub, /app\.devtools/);
+  assert.match(releaseStub, /fun WithDevTools\(app: @Composable \(\) -> Unit\) = app\(\)/);
 });
 
-test('DevTools module follows Compose architecture and translation borders', () => {
-  const dir = join(ROOT, 'apps/shared/devtools/src/commonMain/kotlin/app/foundation/devtools');
-  const files = readdirSync(dir).filter((f) => f.endsWith('.kt'));
-  for (const file of files) {
-    const text = readFileSync(join(dir, file), 'utf8');
-    assert.doesNotMatch(text, /^import androidx\.compose\.material/m, `${file} must not use Material`);
-    if (/@Composable/.test(text)) {
-      assert.doesNotMatch(text, /^import app\.foundation\.(driver|proto|sdk)\./m, `${file} must not import driver/proto/sdk`);
-    }
-  }
+const LIBRARY = join(ROOT, 'apps/devtools');
+const sources = () =>
+  readdirSync(join(LIBRARY, 'src'), { recursive: true })
+    .filter((file) => file.endsWith('.kt'))
+    .map((file) => [file, readFileSync(join(LIBRARY, 'src', file), 'utf8')]);
 
-  const en = [...read('apps/shared/devtools/src/commonMain/composeResources/values/strings.xml').matchAll(/name="([^"]+)"/g)].map((m) => m[1]).sort();
-  const id = [...read('apps/shared/devtools/src/commonMain/composeResources/values-id/strings.xml').matchAll(/name="([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(en, id, 'English and Indonesian DevTools strings must match');
+test('DevTools is a library that knows nothing of the app it is in', () => {
+  const gradle = read('apps/devtools/build.gradle.kts');
+  assert.doesNotMatch(gradle, /projects\.|project\(|plugins\.foundation/, 'no module or build plugin of the app');
+  const files = sources();
+  assert.ok(files.length > 10);
+  for (const [file, text] of files) {
+    assert.match(text, /^package app\.devtools(\.ui)?$/m, `${file} is in the library's own package`);
+    assert.doesNotMatch(text, /app\.foundation/, `${file} must not use the app`);
+    assert.doesNotMatch(text, /^import (androidx\.compose\.material|org\.koin)/m, `${file} must not use Material or Koin`);
+  }
+});
+
+test('Only the debug entry of the app connects the library', () => {
+  const users = readdirSync(join(ROOT, 'apps'), { recursive: true })
+    .filter((file) => file.endsWith('.kt') && !file.startsWith('devtools') && !file.includes('build/'))
+    .filter((file) => /\bapp\.devtools\b/.test(read(join('apps', file))));
+  assert.deepEqual(users, ['shared/app/src/debugMain/kotlin/app/foundation/app/DevToolsEntry.kt']);
+});
+
+test('Only the theme of the library names colors, and its parts know nothing of DevTools', () => {
+  for (const [file, text] of sources().filter(([file]) => file.includes('commonMain'))) {
+    if (!file.endsWith('ui/Theme.kt')) assert.doesNotMatch(text, /Color\(0x/, `${file} takes colors from the theme`);
+    if (file.includes('/ui/')) assert.doesNotMatch(text, /^import app\.devtools\.(?!ui\.|resources\.)/m, `${file} is only a part to draw with`);
+  }
+});
+
+test('DevTools speaks English and Indonesian', () => {
+  const names = (folder) =>
+    [...read(`apps/devtools/src/commonMain/composeResources/${folder}/strings.xml`).matchAll(/name="([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(names('values'), names('values-id'));
 });

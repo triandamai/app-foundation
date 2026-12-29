@@ -117,7 +117,8 @@ impl Server {
             // The device's clock may be wrong, so the token can be too old without us knowing.
             Err(error) if error.key == "signed_out" => {
                 let session = self.refresh(&session.access_token).await?;
-                self.send(path, command_id, payload, Some(&session.access_token)).await
+                self.send_once(path, command_id, payload, Some(&session.access_token), true)
+                    .await
             }
             answer => answer,
         }
@@ -142,6 +143,19 @@ impl Server {
     }
 
     pub async fn send(&self, path: &str, command_id: Uuid, payload: Vec<u8>, token: Option<&str>) -> Result<Vec<u8>> {
+        self.send_once(path, command_id, payload, token, false).await
+    }
+
+    /// `again` when it was refused a moment ago, with tokens that were too old.
+    #[cfg_attr(not(feature = "devtools"), allow(unused_variables))]
+    async fn send_once(
+        &self,
+        path: &str,
+        command_id: Uuid,
+        payload: Vec<u8>,
+        token: Option<&str>,
+        again: bool,
+    ) -> Result<Vec<u8>> {
         let full_url = format!("{}/api/{path}", self.url);
         let command_text = command_id.to_string();
         #[cfg(feature = "devtools")]
@@ -159,6 +173,10 @@ impl Server {
             self.devtools
                 .start_http("POST", &full_url, path, &command_text, headers, &payload, true)
         };
+        #[cfg(feature = "devtools")]
+        if let Some(answer) = self.devtools.mock_for(path, again) {
+            return self.answer_with(log_id, answer).await;
+        }
         let mut request = self.http.post(full_url).body(payload);
         request = request.header("x-command-id", command_text);
         if let Some(token) = token {
@@ -236,6 +254,35 @@ impl Server {
                     false,
                     Some("offline"),
                 );
+                Err(SdkError::offline())
+            }
+        }
+    }
+
+    /// Instead of asking the server.
+    #[cfg(feature = "devtools")]
+    async fn answer_with(&self, log_id: i64, answer: crate::devtools::Answer) -> Result<Vec<u8>> {
+        use crate::devtools::Reply;
+        self.devtools.mark_mocked(log_id, answer.mock_id);
+        tokio::time::sleep(answer.delay).await;
+        let finish = |status, body: &[u8], error| {
+            self.devtools.finish_http(log_id, status, Vec::new(), body, true, error);
+        };
+        match answer.reply {
+            Reply::Success(body) => {
+                finish(200, &body, None);
+                Ok(body)
+            }
+            Reply::Refused(status, key) => {
+                let body = ErrorBody {
+                    key: key.into(),
+                    ..ErrorBody::default()
+                };
+                finish(status, &body.encode_to_vec(), Some(key));
+                Err(body.into())
+            }
+            Reply::Offline => {
+                finish(0, &[], Some("offline"));
                 Err(SdkError::offline())
             }
         }

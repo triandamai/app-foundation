@@ -22,4 +22,4 @@ fun appModules(driver: Driver) = listOf(
     filesModule(),
     notesModule(),
     settingsModule(),
-) + devToolsModules()
+)

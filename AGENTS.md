@@ -41,6 +41,7 @@ No secrets in the repo. Signing files and `.env` are ignored; add new kinds to `
 | `infra/` | Postgres, Redis, the broker, storage, a test mailbox and a stand-in for Google, for development. See [deploying](docs/deploying.md) for the rest | Ready |
 | `sdk/` | Rust client SDK: works offline and syncs. See [how sync works](docs/how-sync-works.md) and its [skill](plugins/foundation/skills/client-sdk/SKILL.md) | Ready |
 | `apps/` | Android, iOS and desktop apps in Compose. See their [skill](plugins/foundation/skills/compose-ui/SKILL.md) | Ready |
+| `apps/devtools` | Debug-only inspector. A library on its own, with its own design system. See [its guide](apps/devtools/README.md) | Ready |
 | `web/` | Svelte website on Cloudflare Workers. See its [skill](plugins/foundation/skills/svelte-ui/SKILL.md) | Ready |
 
 ## Commands

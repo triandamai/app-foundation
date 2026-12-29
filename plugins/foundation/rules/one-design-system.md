@@ -6,6 +6,7 @@ Interface code is built only from the shared design system of its platform:
 |---|---|
 | Website | `web/src/lib/ui` |
 | Android, iOS, desktop | `apps/shared/designsystem` |
+| DevTools, a library that is independent of the app | `apps/devtools/src/commonMain/kotlin/app/devtools/ui` |
 
 ## Rules
 1. **Look before you write.** Search the design system for something that already does the job.

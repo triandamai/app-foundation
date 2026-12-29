@@ -2,6 +2,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { SERVER_URL } from '$app/env/private';
 import type { Cookies } from '@sveltejs/kit';
 import { RefreshRequestSchema, SessionSchema } from '$proto/accounts_pb.ts';
+import { AdminMeRequestSchema, AdminMeSchema } from '$proto/admin_pb.ts';
 import { ErrorBodySchema } from '$proto/common_pb.ts';
 import { PROTOBUF } from '../api/client.ts';
 
@@ -145,5 +146,28 @@ export async function forward(visit: Visit, request: Request, feature: string, m
 		return new Response(bytes as BodyInit, { status: response.status, headers: { 'content-type': PROTOBUF, 'cache-control': 'no-store' } });
 	} catch {
 		return refuse(503, 'offline');
+	}
+}
+
+/** Returns the signed-in user's admin profile via /api/admin/Me if they are admin staff, otherwise null. */
+export async function fetchAdminMe(
+	visit: Visit,
+	patience = 2_000,
+): Promise<{ userId: string; role: string; permissions: string[] } | null> {
+	try {
+		let access = await token(visit);
+		if (typeof access === 'string') return null;
+		const body = toBinary(AdminMeRequestSchema, create(AdminMeRequestSchema, {}));
+		let response = await send(visit, 'admin/Me', body, access.token, null, patience);
+		if (response.status === 401) {
+			access = await token(visit, true);
+			if (typeof access === 'string') return null;
+			response = await send(visit, 'admin/Me', body, access.token, null, patience);
+		}
+		if (!response.ok) return null;
+		const me = fromBinary(AdminMeSchema, new Uint8Array(await response.arrayBuffer()));
+		return { userId: me.userId, role: me.role, permissions: [...me.permissions] };
+	} catch {
+		return null;
 	}
 }

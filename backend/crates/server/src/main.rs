@@ -34,6 +34,9 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::new(Services::new(&config, db.clone())?, vec![])?;
+    if let Some(email) = &config.admin_bootstrap_email {
+        let _ = state.admin.bootstrap_super_admin(email).await;
+    }
     let background = [
         tokio::spawn(state.deliver()),
         tokio::spawn(clean_up_hourly(state.clone())),
